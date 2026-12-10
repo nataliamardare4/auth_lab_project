@@ -1,5 +1,5 @@
 from functools import wraps
-from flask import flash, g, redirect, request, session, url_for
+from flask import flash, g, redirect, request, session, url_for, abort
 from app.extensions import db
 from app.models import User
 
@@ -47,11 +47,10 @@ def role_required(*allowed_roles: str):
             if user is None:
                 flash("Devi effettuare l'accesso per continuare.", "warning")
                 return redirect(url_for("auth.login", next=request.path))
-
+            # aggiornamento per gestire la pagina 403
             current_role = user.role.name if user.role else None
             if current_role not in allowed_roles:
-                flash("Non hai i permessi necessari per accedere a questa sezione.", "danger")
-                return redirect(url_for("main.index")), 403
+                abort(403)
 
             return view_func(*args, **kwargs)
 

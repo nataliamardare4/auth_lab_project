@@ -116,3 +116,107 @@ In questo passaggio ho implementato il flusso completo di registrazione, login e
    - *Risultato:* accesso negato con reindirizzamento alla home (`/`). Dagli Strumenti per sviluppatori (F12 -> Network / Application -> Cookies) verificato il cookie `session` firmato con flag `HttpOnly` attivo (`✓`), `Path=/` e `SameSite=Lax` (e `Secure` non impostato su HTTP locale).
 5. **Logout (`/auth/logout`) e riaccesso a rotta protetta:**
    - *Risultato:* sessione ripulita (`session.clear()`) e successivo accesso a `/bookings/` reindirizzato nuovamente a `/auth/login`.
+
+## Delay anti-enumerazione, pagina 403 e test via `curl`
+
+### Delay su utente inesistente in `/auth/login`
+- Quando l'identificativo inserito non corrisponde ad alcun utente nel database, viene introdotto un breve delay (`time.sleep` con un intervallo casuale contenuto) per uniformare i tempi di risposta ed evitare differenze evidenti rispetto ai casi in cui viene eseguita la verifica della password.
+- **Compromesso tecnico:** in un server sincrono `time.sleep` trattiene il worker per la durata della pausa, quindi va mantenuto breve e considerato una misura complementare (non sostitutiva del messaggio di errore generico).
+
+### Gestione esplicita dell'errore `403` (`app/templates/errors/403.html`)
+- Aggiunto il template `app/templates/errors/403.html` e l'handler `@app.errorhandler(403)` in `create_app()`, collegato ad `abort(403)` in `role_required` quando un utente autenticato tenta di accedere a una rotta riservata a un ruolo diverso.
+- **Verifica web:** confermato il funzionamento della pagina `403` da browser/web.
+
+### Test da prompt e note di esecuzione
+- Eseguendo i comandi dal Prompt dei comandi (`cmd.exe`) anziché da PowerShell, i cmdlet `Measure-Command` e `Remove-Item` non sono stati riconosciuti (`not recognized as an internal or external command`), mentre le chiamate `curl.exe` hanno restituito `Access is denied.` (da rieseguire nella cartella del progetto con il server Flask attivo su `127.0.0.1:5000`, usando `del cookies.txt` su `cmd.exe` oppure `Measure-Command` e `Remove-Item` su PowerShell).
+
+## Test HTTP da terminale con `curl.exe` (`cmd.exe` e PowerShell)
+
+Abbiamo verificato il comportamento HTTP dell'applicazione direttamente da riga di comando tramite `curl.exe` verso `http://127.0.0.1:5000`, confrontando la sintassi per **Prompt dei comandi (`cmd.exe`)** e **PowerShell** (dove `Measure-Command` e `Remove-Item` sono cmdlet nativi, mentre su `cmd.exe` si usa `del cookies.txt`).
+
+### Confronto dei tempi di risposta: login regolare vs login con delay simulato
+
+Confrontare i tempi di risposta tra **utente inesistente (con delay simulato)**, **utente esistente con password errata** e **login regolare riuscito** permette di osservare concretamente come si comporta l'endpoint `/auth/login` nei diversi rami di esecuzione. In ambito security, questo esperimento aiuta a ragionare sui *timing side-channel* (differenze temporali tra risposte) e a valutare il compromesso tra simulazione del tempo di elaborazione, uniformità della risposta e tenuta del server sotto carico.
+
+#### Come dimostrare la differenza in modo riproducibile
+Su PowerShell è possibile eseguire più ripetizioni per ciascuno dei tre scenari e confrontare i tempi in millisecondi tramite `Measure-Command` e `curl.exe`:
+
+```powershell
+# Scenario A: utente inesistente (attiva il delay simulato)
+1..5 | ForEach-Object {
+  (Measure-Command {
+    curl.exe -s -o NUL -w "%{http_code}\n" -X POST -d "identifier=inesistente@test.it&password=Password123!" [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login)
+  }).TotalMilliseconds
+}
+
+# Scenario B: utente esistente con password errata (esegue check_password_hash con esito negativo)
+1..5 | ForEach-Object {
+  (Measure-Command {
+    curl.exe -s -o NUL -w "%{http_code}\n" -X POST -d "identifier=mario@test.it&password=PasswordSbagliata!" [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login)
+  }).TotalMilliseconds
+}
+
+# Scenario C: login regolare riuscito (utente esistente con password corretta)
+1..5 | ForEach-Object {
+  (Measure-Command {
+    curl.exe -s -o NUL -w "%{http_code}\n" -X POST -d "identifier=mario@test.it&password=Password123!" [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login)
+  }).TotalMilliseconds
+}
+```
+#### Analisi e conclusioni tecniche
+- **Allineamento dei tempi medi:** grazie al delay introdotto quando l'utente non esiste nel database, il tempo medio per un account inesistente (`~255.33 ms`) risulta praticamente sovrapponibile a quello per un account esistente con password errata (`~251.67 ms`) e molto vicino al login regolare riuscito (`~280.91 ms`, che include anche scrittura della sessione e redirect `302`). Si evita così una risposta troppo rapida che rivelerebbe subito l'assenza dell'account.
+- **Variabilità naturale delle misurazioni:** le oscillazioni tra le singole ripetizioni derivano sia dal jitter casuale (`random.uniform`), sia dal sovraccarico locale del test (avvio del processo `curl.exe` ad ogni ciclo, stack di rete loopback `127.0.0.1` e calcolo crittografico dell'hash).
+
+#### Opzioni per rendere ancora più omogenei i rami di fallimento
+Se si desidera rendere i due rami di fallimento (`user is None` vs password errata) ancora più omogenei senza affidarsi solo a una pausa fissa:
+1. **Calibrare l'intervallo di `time.sleep`:** misurare la differenza tra i due rami sulla macchina target e regolare gli estremi di `random.uniform(min_s, max_s)` in modo che la media dei due casi converga sullo stesso valore.
+2. **Eseguire una verifica hash fittizia (*Dummy Hash Check*):** invece di usare solo `time.sleep`, quando `user is None` si può eseguire `check_password_hash(DUMMY_HASH, password)` su un hash pre-generato con lo stesso algoritmo e costo di `Werkzeug`. In questo modo la CPU svolge esattamente la stessa operazione crittografica di derivazione della chiave sia quando l'utente esiste sia quando non esiste, adattandosi automaticamente alla potenza della macchina su cui gira l'app.
+
+#### Raccomandazioni operative
+- **Il messaggio uniforme resta obbligatorio:** il controllo del tempo è solo una difesa accessoria; il presidio fondamentale contro la *user enumeration* è restituire sempre lo stesso messaggio (`"Credenziali non valide."`) e lo stesso status code (`401`) per ogni errore di autenticazione.
+- **Attenzione ai thread bloccati (`time.sleep`):** in un server WSGI sincrono ogni `time.sleep` occupa un worker per l'intera durata della pausa; sotto traffico elevato o attacchi automatizzati questo può ridurre la disponibilità del servizio.
+- **Difese complementari in produzione:** abbinare sempre **rate limiting** (es. limiti per IP/account su `/auth/login`), logging degli accessi falliti e protezione **CSRF** sui form POST.
+
+### Allineamento dei tempi al login tramite verifica hash fittizia (senza `time.sleep`)
+
+A seguito del confronto con il docente, ho sostituito il `time.sleep` artificiale con una verifica password su hash fittizio (`DUMMY_PASSWORD_HASH`) quando l'utente non viene trovato nel database.
+
+#### Perché è preferibile rispetto a `time.sleep`
+- **Nessun blocco del worker:** `time.sleep` trattiene il thread/worker per tutta la durata della pausa, penalizzando la concorrenza sotto carico; la verifica dell'hash svolge lavoro computazionale reale senza pause artificiali bloccanti.
+- **Coerenza con l'hardware e l'algoritmo:** eseguire `check_password_hash(DUMMY_PASSWORD_HASH, password)` riproduce lo stesso tipo di elaborazione crittografica del caso in cui l'utente esiste ma la password è errata, adattandosi naturalmente alle prestazioni della macchina.
+- **Sicurezza dell'account finto:** mantenendo `DUMMY_PASSWORD_HASH` come hash di fallback a livello applicativo (senza creare un account attivo con credenziali note nel database), non si introduce alcun utente finto utilizzabile per autenticarsi.
+
+## Validazione della verifica con hash fittizio (`DUMMY_PASSWORD_HASH`)
+
+Dopo aver sostituito `time.sleep` con la verifica tramite hash fittizio (`check_password_hash(DUMMY_PASSWORD_HASH, password)`) in caso di utente inesistente, abbiamo eseguito una serie di controlli per validare uniformità del messaggio, tempi di risposta e assenza di utenti fittizi nel database.
+
+### 1. Verifica uniformità status code e messaggio di errore
+Abbiamo inviato richieste `POST` a `/auth/login` sia per un utente inesistente sia per un utente esistente con password errata:
+- **Utente inesistente (`inesistente@test.it`):** `HTTP/1.1 401 UNAUTHORIZED` con messaggio `Credenziali non valide.`.
+- **Utente esistente con password errata (`testutente@gmail.com`):** `HTTP/1.1 401 UNAUTHORIZED` con messaggio `Credenziali non valide.`.
+
+### 2. Confronto dei tempi di risposta (senza `time.sleep`, con `DUMMY_PASSWORD_HASH`)
+Abbiamo misurato 5 ripetizioni per ciascuno dei tre scenari tramite `Measure-Command` e `curl.exe` su PowerShell:
+
+| Scenario | Rilevazioni (ms) | Intervallo (ms) | Media (ms) |
+| :--- | :--- | :--- | :--- |
+| **Utente inesistente (`DUMMY_PASSWORD_HASH`)** | `170.48`, `154.91`, `151.21`, `136.02`, `143.05` | `136.02 – 170.48` | `~151.13` |
+| **Utente esistente + password sbagliata** | `172.38`, `142.07`, `141.06`, `183.65`, `163.53` | `141.06 – 183.65` | `~160.54` |
+| **Login regolare riuscito** | `179.38`, `163.92`, `159.11`, `284.98`, `142.00` | `142.00 – 284.98` | `~185.88` |
+
+#### Confronto tra configurazione precedente (`time.sleep`) e attuale (`DUMMY_PASSWORD_HASH`)
+| Aspetto | Con `time.sleep` (precedente) | Con `DUMMY_PASSWORD_HASH` (attuale) |
+| :--- | :--- | :--- |
+| **Media utente inesistente** | `~255.33 ms` | `~151.13 ms` |
+| **Media utente esistente + password errata** | `~251.67 ms` | `~160.54 ms` |
+| **Media login regolare riuscito** | `~280.91 ms` | `~185.88 ms` |
+| **Blocco worker/thread** | Sì (trattiene il worker per tutta la durata della pausa) | No (esegue solo elaborazione CPU reale di verifica hash) |
+| **Adattamento all'hardware** | Dipende da valori impostati manualmente | Segue il costo computazionale reale della macchina |
+
+### 3. Verifica utenti nel database e nota sull'esecuzione `python -c`
+- Il comando `python -c "from app import create_app; ..."` eseguito nella directory del progetto (`auth_lab_flask`) ha restituito `ModuleNotFoundError: No module named 'app'` perché l'esecuzione con `-c` non include automaticamente la cartella di lavoro corrente in `sys.path` (per ispezionare rapidamente il DB da riga di comando senza aggiungere `sys.path` si può usare `python -m ...` o aggiungere `import sys; sys.path.insert(0, '.')`).
+- `DUMMY_PASSWORD_HASH` è mantenuto come hash di fallback a livello applicativo e non inserisce alcun utente finto nella tabella `users`.
+
+### Conclusioni della validazione
+- **Efficacia senza `time.sleep`:** eliminando `time.sleep` e usando `DUMMY_PASSWORD_HASH`, i tempi medi restano ravvicinati tra i tre scenari (`~151.13 ms` su utente inesistente, `~160.54 ms` su password errata, `~185.88 ms` sul login riuscito) senza bloccare i worker del server.
+- **Coerenza della risposta:** in entrambi i casi di credenziali non valide la risposta resta `401 UNAUTHORIZED` con lo stesso messaggio `"Credenziali non valide."`.

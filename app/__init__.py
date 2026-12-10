@@ -1,4 +1,4 @@
-from flask import Flask
+from flask import Flask, render_template
 
 from config import Config
 from app.extensions import db
@@ -48,5 +48,10 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     @app.before_request
     def load_user_into_g():
         get_current_user()
+        
+    # aggiunto il decoratore per gestire la pagina 403
+    @app.errorhandler(403)
+    def forbidden_error(error):
+        return render_template("errors/403.html"), 403
 
     return app

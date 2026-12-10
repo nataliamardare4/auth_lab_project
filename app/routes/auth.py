@@ -6,8 +6,11 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from app.extensions import db
 from app.models import Role, User
 
+
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
 
+# Hash finto pre-calcolato per uniformare il costo computazionale quando l'utente non esiste
+DUMMY_PASSWORD_HASH = generate_password_hash("non-existent-user-fallback-password")
 
 def _is_safe_next_url(next_url: str | None) -> bool:
     """Consente solo redirect relativi interni all'applicazione (evita open redirect)."""
@@ -78,8 +81,14 @@ def login():
             )
         )
 
-        # Messaggio uniforme per evitare user enumeration
-        if user is None or not check_password_hash(user.password_hash, password):
+        
+        if user is None:
+            # Verifica fittizia per simulare il costo della verifica password senza usare time.sleep
+            check_password_hash(DUMMY_PASSWORD_HASH, password)
+            flash("Credenziali non valide.", "danger")
+            return render_template("auth/login.html"), 401
+    
+        if not check_password_hash(user.password_hash, password):
             flash("Credenziali non valide.", "danger")
             return render_template("auth/login.html"), 401
 
