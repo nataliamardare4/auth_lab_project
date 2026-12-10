@@ -1,0 +1,49 @@
+{# usato sia per create (POST /bookings/new) sia per edit (POST /bookings/<id>/edit) #}
+{% extends "base.html" %}
+
+{% set is_edit = booking is not none %}
+{% set current_title = form_data.get('title') if form_data is mapping and 'title' in form_data else (booking.title if booking else '') %}
+{% set current_date = form_data.get('booking_date') if form_data is mapping and 'booking_date' in form_data else (booking.booking_date if booking else '') %}
+{% set current_status = form_data.get('status') if form_data is mapping and 'status' in form_data else (booking.status if booking else 'pending') %}
+{% set current_notes = form_data.get('notes') if form_data is mapping and 'notes' in form_data else (booking.notes if booking and booking.notes else '') %}
+
+{% block title %}{{ "Modifica prenotazione" if is_edit else "Nuova prenotazione" }}{% endblock %}
+
+{% block content %}
+<div class="container mt-4" style="max-width: 640px;">
+  <h1 class="h3 mb-3">{{ "Modifica prenotazione #" ~ booking.id if is_edit else "Nuova prenotazione" }}</h1>
+
+  <form method="post" action="{{ url_for('bookings.edit', booking_id=booking.id) if is_edit else url_for('bookings.create') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="mb-3">
+      <label for="title" class="form-label">Titolo / Servizio</label>
+      <input type="text" id="title" name="title" class="form-control" maxlength="100" value="{{ current_title }}" required>
+    </div>
+
+    <div class="mb-3">
+      <label for="booking_date" class="form-label">Data (YYYY-MM-DD)</label>
+      <input type="date" id="booking_date" name="booking_date" class="form-control" maxlength="20" value="{{ current_date }}" required>
+    </div>
+
+    <div class="mb-3">
+      <label for="status" class="form-label">Stato</label>
+      <select id="status" name="status" class="form-select">
+        <option value="pending" {% if current_status == 'pending' %}selected{% endif %}>pending</option>
+        <option value="confirmed" {% if current_status == 'confirmed' %}selected{% endif %}>confirmed</option>
+        <option value="cancelled" {% if current_status == 'cancelled' %}selected{% endif %}>cancelled</option>
+      </select>
+    </div>
+
+    <div class="mb-3">
+      <label for="notes" class="form-label">Note (opzionale)</label>
+      <textarea id="notes" name="notes" class="form-control" rows="4" maxlength="1000">{{ current_notes }}</textarea>
+    </div>
+
+    <div class="d-flex gap-2">
+      <button type="submit" class="btn btn-primary">{{ "Salva modifiche" if is_edit else "Crea prenotazione" }}</button>
+      <a href="{{ url_for('bookings.index') }}" class="btn btn-secondary">Annulla</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

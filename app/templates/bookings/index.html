@@ -1,0 +1,58 @@
+{# tabella/lista prenotazioni con link a dettaglio, modifica, creazione #}
+{# e form POST di eliminazione #}
+{% extends "base.html" %}
+
+{% block title %}Prenotazioni{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Prenotazioni</h1>
+    <a href="{{ url_for('bookings.create') }}" class="btn btn-primary">Nuova prenotazione</a>
+  </div>
+
+  {% if bookings %}
+    <div class="table-responsive">
+      <table class="table table-striped align-middle">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Titolo</th>
+            <th>Data</th>
+            <th>Stato</th>
+            {% if g.current_user and g.current_user.role and g.current_user.role.name == 'admin' %}
+              <th>Utente</th>
+            {% endif %}
+            <th>Note</th>
+            <th class="text-end">Azioni</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for b in bookings %}
+            <tr>
+              <td>{{ b.id }}</td>
+              <td><a href="{{ url_for('bookings.detail', booking_id=b.id) }}">{{ b.title }}</a></td>
+              <td>{{ b.booking_date }}</td>
+              <td>{{ b.status }}</td>
+              {% if g.current_user and g.current_user.role and g.current_user.role.name == 'admin' %}
+                <td>{{ b.user.username if b.user else b.user_id }}</td>
+              {% endif %}
+              <td>{{ b.notes or "-" }}</td>
+              <td class="text-end">
+                <a href="{{ url_for('bookings.detail', booking_id=b.id) }}" class="btn btn-sm btn-outline-secondary">Dettaglio</a>
+                <a href="{{ url_for('bookings.edit', booking_id=b.id) }}" class="btn btn-sm btn-outline-primary">Modifica</a>
+                <form action="{{ url_for('bookings.delete', booking_id=b.id) }}" method="post" class="d-inline" onsubmit="return confirm('Eliminare questa prenotazione?');">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button type="submit" class="btn btn-sm btn-outline-danger">Elimina</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="text-muted">Nessuna prenotazione presente.</p>
+  {% endif %}
+</div>
+{% endblock %}
