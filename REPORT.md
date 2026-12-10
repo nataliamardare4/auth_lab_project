@@ -273,5 +273,42 @@ Come osservazione facoltativa, ho preferito non usare unicamente `request.remote
 - **Estensibilità con fallback sicuro:** `get_client_ip()` legge l'eventuale primo indirizzo in `X-Forwarded-For` e ripiega su `request.remote_addr` quando l'header non è presente.
 - **Nota di sicurezza per la produzione:** l'header `X-Forwarded-For` può essere falsificato dal client se esposto direttamente senza un reverse proxy fidato; in produzione va quindi considerato affidabile solo dopo aver configurato correttamente il proxy/middleware (es. `Werkzeug` `ProxyFix`).
 
+### Perché non ho usato direttamente `request.remote_addr`
+
+- **Limite dietro reverse proxy / load balancer:** `request.remote_addr` indica l'IP dell'ultimo hop di rete che si collega all'applicazione. Se l'app sta dietro un reverse proxy o un bilanciatore, più client possono apparire con lo stesso `remote_addr`, rendendo il rate limiting per IP meno preciso.
+- **Risoluzione con `X-Forwarded-For` e fallback:** `get_client_ip()` legge l'eventuale primo indirizzo in `X-Forwarded-For` e ripiega su `request.remote_addr` quando l'header non è presente.
+- **Nota di sicurezza per la produzione:** l'header `X-Forwarded-For` può essere falsificato dal client se esposto direttamente senza un reverse proxy fidato; in produzione va quindi considerato affidabile solo dopo aver configurato correttamente il proxy/middleware (es. `Werkzeug` `ProxyFix`).
+
+#### Dimostrazione pratica con `curl.exe` su PowerShell
+
+1. Ottenimento del cookie di sessione e del `csrf_token`:
+```powershell
+curl.exe -s -c csrf_cookies.txt [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login) -o login_page.html
+$token = ([regex]::Match((Get-Content login_page.html -Raw), 'name="csrf_token"\s+value="([^"]+)"')).Groups[1].Value
+```
+
+2. Primi 5 tentativi falliti simulando `X-Forwarded-For: 10.0.0.1` (`HTTP 401`):
+```powershell
+1..5 | ForEach-Object {
+  $code = curl.exe -s -o NUL -w "%{http_code}" -b csrf_cookies.txt -H "X-Forwarded-For: 10.0.0.1" -X POST -d "csrf_token=$token&identifier=inesistente@test.it&password=Password123!" [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login)
+  "IP 10.0.0.1 - Tentativo $_ -> HTTP$code"
+}
+```
+
+3. 6° tentativo con lo stesso `X-Forwarded-For: 10.0.0.1` (superamento soglia -> `HTTP 429`):
+```powershell
+curl.exe -s -o NUL -w "IP 10.0.0.1 - Tentativo 6 -> HTTP %{http_code}`n" -b csrf_cookies.txt -H "X-Forwarded-For: 10.0.0.1" -X POST -d "csrf_token=$token&identifier=inesistente@test.it&password=Password123!" [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login)
+```
+
+4. Verifica con un secondo IP simulato (`X-Forwarded-For: 10.0.0.2`) sullo stesso identificativo e stessa connessione loopback (`127.0.0.1`):
+```powershell
+curl.exe -s -o NUL -w "IP 10.0.0.2 - HTTP %{http_code}`n" -b csrf_cookies.txt -H "X-Forwarded-For: 10.0.0.2" -X POST -d "csrf_token=$token&identifier=inesistente@test.it&password=Password123!" [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login)
+```
+Poiché `get_client_ip()` restituisce `10.0.0.2`, la chiave di rate limiting `build_login_rate_key()` risulta distinta da quella di `10.0.0.1`, quindi la richiesta non è bloccata con `429` (`HTTP 401`), dimostrando concretamente come `get_client_ip()` differenzia gli indirizzi rispetto al solo `request.remote_addr`.
+
+5. Pulizia dei file temporanei:
+```powershell
+Remove-Item csrf_cookies.txt, login_page.html -ErrorAction SilentlyContinue
+```
 
 
