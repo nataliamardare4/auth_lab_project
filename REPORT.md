@@ -55,3 +55,38 @@ Abbiamo definito tre tabelle relazionali usando la sintassi tipizzata di SQLAlch
 - **`Booking` (`bookings`):** rappresenta le prenotazioni/richieste collegate a ciascun utente tramite `user_id` (`ForeignKey("users.id")`), con campi `title`, `booking_date`, `status`, `notes` e `created_at`.
 - **Perché `db.select(...)` e `seed_roles()`:** l'uso di `db.select(...)` costruisce query esplicite e parametrizzate riducendo il rischio di SQL injection, mentre `seed_roles()` controlla i ruoli già presenti e inserisce solo quelli mancanti (`admin` e `user`), così l'operazione è ripetibile senza creare duplicati.
 
+## Template Jinja2, componenti riutilizzabili e prima vista dinamica
+
+In questo passaggio ho costruito la struttura dell'interfaccia web tramite **Jinja2**, collegandola alle rotte dei Blueprint e ai dati letti dal database.
+
+### Ereditarietà del layout (`base.html`) e scomposizione con `{% include %}`
+- **`base.html`:** definisce la struttura HTML comune e i blocchi (`{% block title %}`, `{% block content %}`) che le pagine figlie estendono con `{% extends "base.html" %}`. In questo modo evito di duplicare intestazioni, meta tag e contenitori principali in ogni pagina.
+- **Frammenti inclusi (`partials/navbar.html` e `partials/flash_messages.html`):** ho separato la barra di navigazione e l'area dei messaggi `flash` tramite `{% include %}` così che ogni componente abbia una responsabilità precisa, sia facile da aggiornare in un solo punto e resti disponibile su tutte le pagine che estendono `base.html`.
+
+### Macro riutilizzabile (`macros/table.html`)
+- Ho creato la macro `render_table(headers, rows, empty_message)` per generare tabelle HTML in modo uniforme, gestendo automaticamente il caso in cui non ci siano righe da mostrare (`empty_message`).
+- **Perché una macro:** invece di riscrivere la struttura `<table><thead><tbody>` ogni volta che dobbiamo mostrare un elenco (come i ruoli nella home o, in seguito, prenotazioni e utenti), la macro centralizza il rendering e riduce il rischio di inconsistenze o errori ripetitivi.
+
+### Auto-escaping di Jinja2 e sicurezza contro XSS
+- Nei template Jinja2, le espressioni tra doppie graffe (`{{ valore }}`) applicano l'**auto-escaping** per impostazione predefinita: eventuali caratteri speciali come `<`, `>`, `&` o virgolette vengono convertiti nelle rispettive entità HTML.
+- **Perché è una scelta di sicurezza:** se in futuro un utente o un record del database contiene testo con tag HTML o script malevoli, il browser non lo esegue come codice attivo ma lo mostra come testo innocuo, riducendo l'esposizione a **Cross-Site Scripting (XSS)** riflesso o salvato (a patto di non usare impropriamente il filtro `|safe` su dati non attendibili).
+
+### Aggiornamenti alle rotte dei Blueprint
+- **`app/routes/main.py`:** aggiunta la rotta `GET /` (`main.index`) che interroga i ruoli dal database tramite `db.session.scalars(db.select(Role).order_by(Role.name)).all()` e li passa a `index.html`, affiancata a `/health`.
+- **`app/routes/auth.py`, `app/routes/bookings.py` e `app/routes/admin.py`:** inseriti gli endpoint iniziali (`GET /auth/login`, `GET /bookings/`, `GET /admin/dashboard`) così che `url_for(...)` nella barra di navigazione funzioni già senza errori `BuildError` mentre sviluppiamo le funzionalità complete nei passi successivi.
+
+## Test di verifica eseguiti
+
+Per verificare che ogni componente funzioni prima di procedere allo step successivo, ho eseguito questi controlli locali:
+
+1. **Verifica ambiente virtuale e configurazione (`config.py` / `.env`):**
+   - Controllo che `venv` sia attivo e che i pacchetti in `requirements.txt` siano installati correttamente.
+   - Verifica con Git (`git status`, `git check-ignore -v .env`) che `.env` resti escluso dal repository mentre `.env.example` sia tracciato.
+
+2. **Verifica database SQLite e seeding dei ruoli (`app/__init__.py` e `app/models.py`):**
+   - Avvio dell'app tramite `create_app()` all'interno di `app_context()` e interrogazione dei ruoli con `db.session.scalars(db.select(Role.name)).all()`.
+   - **Esito:** creazione automatica del database SQLite e restituzione di `['admin', 'user']`, confermando l'inizializzazione delle tabelle e l'idempotenza di `seed_roles()`.
+
+3. **Verifica rendering Jinja2 e rotte iniziali (`python run.py`):**
+   - Avvio del server locale su `http://127.0.0.1:5000/` e apertura della home page `/` nel browser.
+   - **Esito:** visualizzazione corretta di `base.html`, `partials/navbar.html`, `partials/flash_messages.html` e della tabella popolata dalla macro `render_table` con i ruoli letti dal database, senza errori `BuildError` sui link della navigazione.
