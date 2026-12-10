@@ -265,5 +265,13 @@ Remove-Item csrf_cookies.txt, login_page.html -ErrorAction SilentlyContinue
 
 - **Verifica log applicativi e utenti in `users`:**
   - La verifica sulla tabella `users` ha confermato la presenza dei soli account di test (`['testUtente', 'mario_test']`), senza utenti fittizi.
-  - Sul terminale del server Flask vengono registrati i warning applicativi (`app.logger.warning`) in corrispondenza dei tentativi falliti e del superamento della soglia di rate limiting.
+  - Sul terminale del server Flask vengono registrati i warning applicativi (`app.logger.warning`) in corrispondenza dei tentativi falliti e del superamento della soglia di rate limiting.### Perché non abbiamo usato direttamente `request.remote_addr`
+
+Come osservazione facoltativa, ho preferito non usare unicamente `request.remote_addr` in modo diretto. Per questo ho incapsulato la risoluzione introducendo l'helper `get_client_ip()`:
+
+- **Limite dietro reverse proxy / load balancer:** `request.remote_addr` indica l'IP dell'ultimo hop di rete che si collega all'applicazione. Se l'app sta dietro un reverse proxy o un bilanciatore, tutti gli utenti possono apparire con lo stesso `remote_addr`, rendendo il rate limiting per IP meno preciso.
+- **Estensibilità con fallback sicuro:** `get_client_ip()` legge l'eventuale primo indirizzo in `X-Forwarded-For` e ripiega su `request.remote_addr` quando l'header non è presente.
+- **Nota di sicurezza per la produzione:** l'header `X-Forwarded-For` può essere falsificato dal client se esposto direttamente senza un reverse proxy fidato; in produzione va quindi considerato affidabile solo dopo aver configurato correttamente il proxy/middleware (es. `Werkzeug` `ProxyFix`).
+
+
 
