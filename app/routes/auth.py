@@ -1,10 +1,17 @@
 from urllib.parse import urlparse
-from flask import Blueprint, flash, redirect, render_template, request, session, url_for
+from flask import Blueprint, flash, redirect, render_template, request, session, url_for, current_app
 from sqlalchemy import func
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from app.extensions import db
 from app.models import Role, User
+
+# per gestire rate limit e logging tentativi falliti
+from app.security_utils import (
+    build_login_rate_key,
+    get_client_ip,
+    login_rate_limiter,
+)
 
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
@@ -66,11 +73,32 @@ def register():
 
 @auth_bp.route("/login", methods=["GET", "POST"])
 def login():
+    #e un client ha già superato il limite di tentativi, 
+    # blocchiamo la richiesta (429) prima di interrogare 
+    # il database o calcolare hash, risparmiando risorse
     if request.method == "POST":
+        # Leggi i campi e costruisci la chiave per il rate limiter
         identifier = (request.form.get("identifier") or "").strip()
         password = request.form.get("password") or ""
+        rate_key = build_login_rate_key(identifier)
+        
+        # Controlla se la chiave ha superato la soglia (X tentativi in Xs)
+        if login_rate_limiter.is_limited(rate_key):
+            current_app.logger.warning(
+                "Rate limit superato su /auth/login da IP %s",
+                get_client_ip(),
+            )
+            flash("Troppi tentativi di accesso. Riprova tra un minuto.", "danger")
+            return render_template("auth/login.html"), 429
 
+        # Controllo campi vuoti
         if not identifier or not password:
+            attempts = login_rate_limiter.record_failure(rate_key)
+            current_app.logger.warning(
+                "Login fallito (campi mancanti, tentativo %s) da IP %s",
+                attempts,
+                get_client_ip(),
+            )
             flash("Credenziali non valide.", "danger")
             return render_template("auth/login.html"), 400
 
@@ -81,18 +109,35 @@ def login():
             )
         )
 
-        
+        # Utente non trovato: verifica fittizia + registrazione fallimento + log
         if user is None:
             # Verifica fittizia per simulare il costo della verifica password senza usare time.sleep
             check_password_hash(DUMMY_PASSWORD_HASH, password)
+            attempts = login_rate_limiter.record_failure(rate_key)
+            current_app.logger.warning(
+                "Login fallito (credenziali non valide, tentativo %s) da IP %s",
+                attempts,
+                get_client_ip(),
+            )
             flash("Credenziali non valide.", "danger")
             return render_template("auth/login.html"), 401
-    
+        
+        # Password errata: registrazione fallimento + log
         if not check_password_hash(user.password_hash, password):
+            attempts = login_rate_limiter.record_failure(rate_key)
+            current_app.logger.warning(
+                "Login fallito (credenziali non valide, tentativo %s) da IP %s",
+                attempts,
+                get_client_ip(),
+            )
             flash("Credenziali non valide.", "danger")
             return render_template("auth/login.html"), 401
 
+        # Login riuscito: reset contatore rate limit e avvio sessione
+        login_rate_limiter.reset(rate_key)
+        
         session.clear()
+        
         # Al login salviamo in session solo i dati minimi necessari:
         session["user_id"] = user.id
         session["role"] = user.role.name if user.role else "user"
