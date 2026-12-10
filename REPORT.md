@@ -220,3 +220,50 @@ Abbiamo misurato 5 ripetizioni per ciascuno dei tre scenari tramite `Measure-Com
 ### Conclusioni della validazione
 - **Efficacia senza `time.sleep`:** eliminando `time.sleep` e usando `DUMMY_PASSWORD_HASH`, i tempi medi restano ravvicinati tra i tre scenari (`~151.13 ms` su utente inesistente, `~160.54 ms` su password errata, `~185.88 ms` sul login riuscito) senza bloccare i worker del server.
 - **Coerenza della risposta:** in entrambi i casi di credenziali non valide la risposta resta `401 UNAUTHORIZED` con lo stesso messaggio `"Credenziali non valide."`.
+
+## Difese complementari su `/auth/login`: rate limiting, CSRF e logging
+
+Per rafforzare il flusso di login oltre al messaggio uniforme (`"Credenziali non valide."`) e alla verifica con `DUMMY_PASSWORD_HASH`, ho aggiunto tre misure complementari:
+
+- **Protezione CSRF sui form POST:** generazione di un token per sessione (`generate_csrf_token()`) inserito nei form di login, registrazione e logout e verificato con `hmac.compare_digest` prima dell'elaborazione della richiesta.
+- **Rate limiting a finestra scorrevole:** contatore in memoria (`LoginRateLimiter`) per chiave `IP + identificativo` (massimo 5 tentativi falliti in 60 secondi), con risposta `429` al superamento della soglia e reset del contatore dopo un login valido.
+- **Monitoraggio dei tentativi falliti:** registrazione di avvisi (`app.logger.warning`) sui tentativi di login non riusciti, sui blocchi per rate limit e sulle anomalie CSRF, senza esporre dettagli sensibili nella risposta all'utente.
+
+### Verifica utenti nel database (nota su `python -c`)
+- Eseguendo `python -c "..."` senza aggiungere la directory corrente a `sys.path`, Python può restituire `ModuleNotFoundError: No module named 'app'`. Aggiungendo `import sys; sys.path.insert(0, '.')` (oppure usando `python -m flask shell`) nella root del progetto la query funziona regolarmente.
+
+### Test del rate limiter su `/auth/login` e interazione con CSRF
+
+- **Prima esecuzione (senza `csrf_token`):**
+```powershell
+1..6 | ForEach-Object {
+  $code = curl.exe -s -o NUL -w "%{http_code}" -X POST -d "identifier=inesistente@test.it&password=Password123!" [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login)
+  "Tentativo $_ -> HTTP $code"
+}
+```
+  Inviando 6 richieste `POST` con `curl.exe` prive di `csrf_token`, i tentativi hanno restituito `HTTP 400`, dimostrando che il controllo CSRF intercetta e blocca le richieste `POST` non autorizzate a monte della logica di login e del rate limiter.
+
+- **Esecuzione con `csrf_token` valido e cookie di sessione:**
+  1. Richiesta `GET` su `/auth/login` salvando il cookie di sessione in `csrf_cookies.txt` ed estraendo il valore di `csrf_token` dall'HTML:
+```powershell
+curl.exe -s -c csrf_cookies.txt [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login) -o login_page.html
+$token = ([regex]::Match((Get-Content login_page.html -Raw), 'name="csrf_token"\s+value="([^"]+)"')).Groups[1].Value
+$token
+```
+  2. Esecuzione delle richieste `POST` includendo `csrf_token=$token` nei dati e `-b csrf_cookies.txt`:
+```powershell
+1..6 | ForEach-Object {
+  $code = curl.exe -s -o NUL -w "%{http_code}" -b csrf_cookies.txt -X POST -d "csrf_token=$token&identifier=inesistente@test.it&password=Password123!" [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login)
+  "Tentativo $_ -> HTTP $code"
+}
+```
+  3. **Risultati osservati:** i tentativi falliti hanno restituito `HTTP 401` (`Tentativo 2 -> HTTP 401`, `Tentativo 3 -> HTTP 401`, `Tentativo 4 -> HTTP 401`, `Tentativo 5 -> HTTP 401`) fino al raggiungimento della soglia, con blocco `HTTP 429` al `Tentativo 6 -> HTTP 429`.
+  4. **Pulizia dei file temporanei:**
+```powershell
+Remove-Item csrf_cookies.txt, login_page.html -ErrorAction SilentlyContinue
+```
+
+- **Verifica log applicativi e utenti in `users`:**
+  - La verifica sulla tabella `users` ha confermato la presenza dei soli account di test (`['testUtente', 'mario_test']`), senza utenti fittizi.
+  - Sul terminale del server Flask vengono registrati i warning applicativi (`app.logger.warning`) in corrispondenza dei tentativi falliti e del superamento della soglia di rate limiting.
+
