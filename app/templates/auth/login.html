@@ -6,6 +6,8 @@
 {% block content %}
   <h1>Login</h1>
   <form method="post" action="{{ url_for('auth.login') }}">
+    {# Aggiunto il campo hidden csrf_token per rate limit #}
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     {% if request.args.get('next') %}
       <input type="hidden" name="next" value="{{ request.args.get('next') }}">
     {% endif %}

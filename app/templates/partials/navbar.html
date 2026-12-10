@@ -8,6 +8,8 @@
     <a href="{{ url_for('admin.dashboard') }}">Admin</a>
     <span style="margin-left: auto;">Utente: <strong>{{ g.current_user.username }}</strong> ({{ g.current_user.role.name }})</span>
     <form method="post" action="{{ url_for('auth.logout') }}" style="display: inline; margin: 0;">
+      {# Aggiunto il campo hidden csrf_token per rate limit #}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button type="submit">Logout</button>
     </form>
   {% else %}
