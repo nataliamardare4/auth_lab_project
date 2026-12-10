@@ -90,3 +90,29 @@ Per verificare che ogni componente funzioni prima di procedere allo step success
 3. **Verifica rendering Jinja2 e rotte iniziali (`python run.py`):**
    - Avvio del server locale su `http://127.0.0.1:5000/` e apertura della home page `/` nel browser.
    - **Esito:** visualizzazione corretta di `base.html`, `partials/navbar.html`, `partials/flash_messages.html` e della tabella popolata dalla macro `render_table` con i ruoli letti dal database, senza errori `BuildError` sui link della navigazione.
+
+   ## Autenticazione, gestione sessione e controllo accessi
+
+In questo passaggio ho implementato il flusso completo di registrazione, login e logout, la protezione delle rotte e la verifica dei ruoli.
+
+### Hashing delle password e protezione contro *User Enumeration*
+- **Hashing con `Werkzeug`:** in fase di registrazione la password viene trasformata con `generate_password_hash(password)` (che genera automaticamente un *salt* casuale e applica una funzione di derivazione sicura) e salvata in `User.password_hash`. Al login la verifica avviene tramite `check_password_hash(user.password_hash, password)`.
+- **Messaggio uniforme al login:** se l'utente non esiste o la password è errata, la rotta `/auth/login` restituisce sempre lo stesso messaggio generico (`"Credenziali non valide."`), evitando di rivelare se un account è presente o meno nel database (*user enumeration*).
+- **Controllo anti-*open redirect* (`next`):** il parametro `next` viene accettato solo se punta a un percorso relativo interno (`_is_safe_next_url`), evitando reindirizzamenti verso domini esterni.
+
+### Gestione della sessione (`session` e `g.current_user`) e decoratori
+- Al login viene eseguita `session.clear()` e vengono salvati in sessione solo `user_id` e `role`; al logout `session.clear()` azzera la sessione.
+- Un hook `@app.before_request` richiama `get_current_user()` per caricare l'utente autenticato in `g.current_user` (ripulendo la sessione se l'ID non corrisponde più a un record valido).
+- I decoratori `@login_required` e `@role_required("admin")` proteggono rispettivamente le aree riservate agli utenti autenticati e quelle riservate agli amministratori.
+
+### Test di verifica e risultati ottenuti
+1. **Accesso a rotte protette da utente non autenticato (`/bookings/` e `/admin/dashboard`):**
+   - *Risultato:* reindirizzamento automatico a `/auth/login` con messaggio di avviso.
+2. **Registrazione e salvataggio password sul DB (`/auth/register`):**
+   - *Risultato:* creazione del nuovo utente con ruolo `user` e password salvata nel database come hash `Werkzeug` (mai in chiaro).
+3. **Login con credenziali errate o utente inesistente (`/auth/login`):**
+   - *Risultato:* messaggio generico uniforme `"Credenziali non valide."` in entrambi i casi, senza esporre informazioni sull'esistenza dell'account.
+4. **Accesso a `/admin/dashboard` con ruolo `user` e ispezione cookie in F12:**
+   - *Risultato:* accesso negato con reindirizzamento alla home (`/`). Dagli Strumenti per sviluppatori (F12 -> Network / Application -> Cookies) verificato il cookie `session` firmato con flag `HttpOnly` attivo (`✓`), `Path=/` e `SameSite=Lax` (e `Secure` non impostato su HTTP locale).
+5. **Logout (`/auth/logout`) e riaccesso a rotta protetta:**
+   - *Risultato:* sessione ripulita (`session.clear()`) e successivo accesso a `/bookings/` reindirizzato nuovamente a `/auth/login`.

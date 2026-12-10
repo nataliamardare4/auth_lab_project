@@ -2,6 +2,16 @@
   <a href="{{ url_for('main.index') }}">Home</a>
   <a href="{{ url_for('main.health') }}">Health</a>
   <a href="{{ url_for('bookings.index') }}">Prenotazioni</a>
+  {# Aggiornamento navbar che mostri Login/Registrati quando l'utente #}
+  {# non è autenticato, oppure il nome utente, il ruolo e il pulsante Logout quando è autenticato #}
+  {% if g.current_user %}
+    <a href="{{ url_for('admin.dashboard') }}">Admin</a>
+    <span style="margin-left: auto;">Utente: <strong>{{ g.current_user.username }}</strong> ({{ g.current_user.role.name }})</span>
+    <form method="post" action="{{ url_for('auth.logout') }}" style="display: inline; margin: 0;">
+      <button type="submit">Logout</button>
+    </form>
+  {% else %}
   <a href="{{ url_for('auth.login') }}">Login</a>
-  <a href="{{ url_for('admin.dashboard') }}">Admin</a>
+  <a href="{{ url_for('admin.dashboard') }}">Registrati</a>
+  {% endif %}
 </nav>

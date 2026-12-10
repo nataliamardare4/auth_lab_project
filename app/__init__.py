@@ -7,6 +7,8 @@ from app.routes.main import main_bp
 from app.routes.auth import auth_bp
 from app.routes.bookings import bookings_bp
 from app.routes.admin import admin_bp
+# collegamento con get_current_user dal partial/navbar.html
+from app.auth_utils import get_current_user
 
 
 def seed_roles() -> None:
@@ -41,5 +43,10 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     with app.app_context():
         db.create_all()
         seed_roles()
+    
+    # aggiunto il decoratore che popola g.current_user dal navbar.html
+    @app.before_request
+    def load_user_into_g():
+        get_current_user()
 
     return app
