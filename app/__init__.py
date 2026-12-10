@@ -9,6 +9,9 @@ from app.routes.bookings import bookings_bp
 from app.routes.admin import admin_bp
 # collegamento con get_current_user dal partial/navbar.html
 from app.auth_utils import get_current_user
+# collegamento CSRF e rate limit
+from app.security_utils import generate_csrf_token, validate_csrf_token
+
 
 
 def seed_roles() -> None:
@@ -53,5 +56,16 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     @app.errorhandler(403)
     def forbidden_error(error):
         return render_template("errors/403.html"), 403
+    
+    # aggiunto il decoratore per gestire CSRF e rate limit
+    # per generare
+    @app.context_processor
+    def inject_csrf_helper():
+        return {"csrf_token": generate_csrf_token}
+
+    # per validare
+    @app.before_request
+    def csrf_protect():
+        validate_csrf_token()
 
     return app
