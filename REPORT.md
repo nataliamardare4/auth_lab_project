@@ -318,3 +318,72 @@ Remove-Item csrf_cookies.txt, login_page.html -ErrorAction SilentlyContinue
 - **Proprietà della risorsa:** ogni operazione di lettura, modifica o cancellazione su una prenotazione verifica che l'utente autenticato sia il proprietario della `Booking` (oppure disponga dei permessi previsti dal ruolo, restituendo `403` in caso di accesso non autorizzato).
 - **Validazione degli input:** controllo rigoroso di campi obbligatori, formati/tipi di dato, date e stati/quantità lato server prima della persistenza su database, con feedback chiaro all'utente e senza `500` su input malformati.
 - **Protezione CSRF sulle mutazioni:** tutte le azioni `POST` (creazione, aggiornamento, cancellazione) includono il `csrf_token` valido.
+
+### Verifica utenti nel database (nota su `python -c`)
+
+- Eseguendo `python -c "..."` senza aggiungere la directory corrente a `sys.path`, Python può restituire `ModuleNotFoundError: No module named 'app'`. Aggiungendo `import sys; sys.path.insert(0, '.')` (oppure usando `python -m flask shell`) nella root del progetto l'ispezione del database funziona regolarmente.
+- **Risultato verifica utenti:** la query su `User.username` e `User.email` ha restituito `['testUtente', 'mario_test']`, confermando la presenza dei soli account di test e l'assenza di utenti finti.
+
+### Test del rate limiter su `/auth/login` e interazione con CSRF
+
+- **Prima esecuzione (senza `csrf_token`):**
+```powershell
+1..6 | ForEach-Object {
+  $code = curl.exe -s -o NUL -w "%{http_code}" -X POST -d "identifier=inesistente@test.it&password=Password123!" [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login)
+  "Tentativo $_ -> HTTP $code"
+}
+```
+  Le richieste `POST` prive di `csrf_token` hanno restituito `HTTP 400`, confermando che il controllo CSRF blocca le mutazioni non autorizzate a monte del rate limiter.
+
+- **Esecuzione con `csrf_token` valido e cookie di sessione:**
+```powershell
+curl.exe -s -c csrf_cookies.txt [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login) -o login_page.html
+$token = ([regex]::Match((Get-Content login_page.html -Raw), 'name="csrf_token"\s+value="([^"]+)"')).Groups[1].Value
+
+1..6 | ForEach-Object {
+  $code = curl.exe -s -o NUL -w "%{http_code}" -b csrf_cookies.txt -X POST -d "csrf_token=$token&identifier=inesistente@test.it&password=Password123!" [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login)
+  "Tentativo $_ -> HTTP $code"
+}
+
+Remove-Item csrf_cookies.txt, login_page.html -ErrorAction SilentlyContinue
+```
+  I tentativi falliti hanno restituito `HTTP 401` fino al superamento della soglia e `HTTP 429` al 6° tentativo (`Tentativo 6 -> HTTP 429`), con registrazione dei warning nei log applicativi.
+
+### Perché non abbiamo usato direttamente `request.remote_addr` e dimostrazione pratica
+
+- **Limite dietro reverse proxy / load balancer:** `request.remote_addr` rappresenta l'indirizzo dell'ultimo hop di rete connesso all'app. Dietro un proxy o un bilanciatore, più client possono condividere lo stesso `remote_addr`, riducendo la precisione del rate limiting per singolo IP.
+- **Risoluzione con `X-Forwarded-For` e fallback:** `get_client_ip()` legge l'eventuale primo indirizzo in `X-Forwarded-For` e ripiega su `request.remote_addr` quando l'header manca.
+- **Nota di sicurezza per la produzione:** `X-Forwarded-For` può essere manipolato da un client se esposto senza proxy fidati; in produzione va considerato attendibile solo dopo aver configurato correttamente il reverse proxy o `ProxyFix`.
+
+1. Ottenimento di cookie e `csrf_token`:
+```powershell
+curl.exe -s -c csrf_cookies.txt [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login) -o login_page.html
+$token = ([regex]::Match((Get-Content login_page.html -Raw), 'name="csrf_token"\s+value="([^"]+)"')).Groups[1].Value
+```
+2. Primi 5 tentativi su `X-Forwarded-For: 10.0.0.1` (`HTTP 401`):
+```powershell
+1..5 | ForEach-Object {
+  $code = curl.exe -s -o NUL -w "%{http_code}" -b csrf_cookies.txt -H "X-Forwarded-For: 10.0.0.1" -X POST -d "csrf_token=$token&identifier=inesistente@test.it&password=Password123!" [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login)
+  "IP 10.0.0.1 - Tentativo $_ -> HTTP $code"
+}
+```
+3. 6° tentativo su `X-Forwarded-For: 10.0.0.1` (`HTTP 429`):
+```powershell
+curl.exe -s -o NUL -w "IP 10.0.0.1 - Tentativo 6 -> HTTP %{http_code}`n" -b csrf_cookies.txt -H "X-Forwarded-For: 10.0.0.1" -X POST -d "csrf_token=$token&identifier=inesistente@test.it&password=Password123!" [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login)
+```
+4. Richiesta successiva con `X-Forwarded-For: 10.0.0.2` sullo stesso identificativo e stessa connessione loopback (`127.0.0.1`):
+```powershell
+curl.exe -s -o NUL -w "IP 10.0.0.2 - HTTP %{http_code}`n" -b csrf_cookies.txt -H "X-Forwarded-For: 10.0.0.2" -X POST -d "csrf_token=$token&identifier=inesistente@test.it&password=Password123!" [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login)
+```
+  Il risultato `HTTP 401` (non `429`) mostra che `get_client_ip()` distingue la chiave di rate limit in base all'indirizzo inoltrato rispetto al solo `request.remote_addr`.
+
+5. Pulizia file temporanei:
+```powershell
+Remove-Item csrf_cookies.txt, login_page.html -ErrorAction SilentlyContinue
+```
+
+### CRUD delle prenotazioni (`Booking`), proprietà (*ownership*) e validazione
+
+- **Controllo di proprietà e ruoli:** `GET /bookings/` mostra tutte le prenotazioni solo ad `admin` e filtra su `Booking.user_id == g.current_user.id` per gli utenti standard; le azioni su singolo record (`detail`, `edit`, `delete`) verificano `_can_manage_booking(booking)` e restituiscono `403` in caso di accesso non autorizzato. `user_id` viene assegnato lato server in creazione.
+- **Validazione lato server:** controllo di `title` (obbligatorio, massimo 100 caratteri), `booking_date` (obbligatorio, formato ISO `YYYY-MM-DD`, non nel passato), `status` (`pending`, `confirmed`, `cancelled`) e `notes` (opzionale, massimo 1000 caratteri), con riproposizione del form e status `400` in caso di errori.
+- **Protezione CSRF:** ogni form `POST` (creazione, modifica ed eliminazione) include `<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">`.
