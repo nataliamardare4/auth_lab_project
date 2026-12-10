@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% from "macros/table.html" import render_table %}
+
+{% block title %}Home — Auth Lab Project{% endblock %}
+
+{% block content %}
+  <h1>Auth Lab Project</h1>
+  <p>Applicazione Flask con struttura a Blueprint, SQLAlchemy 2.0 e hardening progressivo.</p>
+
+  <h2>Stato del sistema e ruoli configurati</h2>
+  {{ render_table(["Ruolo", "Descrizione"], role_rows, "Nessun ruolo trovato nel database.") }}
+{% endblock %}
