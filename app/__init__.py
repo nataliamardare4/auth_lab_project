@@ -36,8 +36,10 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     app = Flask(__name__)
     app.config.from_object(config_class)
 
+    # inizializza db
     db.init_app(app)
 
+    # registrazione blueprint
     app.register_blueprint(main_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(bookings_bp)
@@ -45,6 +47,7 @@ def create_app(config_class: type[Config] = Config) -> Flask:
 
     with app.app_context():
         db.create_all()
+        # esecuzione seed_roles
         seed_roles()
     
     # aggiunto il decoratore che popola g.current_user dal navbar.html
@@ -58,7 +61,7 @@ def create_app(config_class: type[Config] = Config) -> Flask:
         return render_template("errors/403.html"), 403
     
     # aggiunto il decoratore per gestire CSRF e rate limit
-    # per generare
+    # per attivare inject_csrf_helper
     @app.context_processor
     def inject_csrf_helper():
         return {"csrf_token": generate_csrf_token}
