@@ -84,7 +84,7 @@ def validate_csrf_token() -> None:
     )
     #Logging / monitoraggio dei tentativi falliti: registrazione
     if not session_token or not submitted_token:
-        # con IP mascherato
+        # da finire con IP mascherato per privacy direttamente in get_client_ip() o nel messaggio di log
         current_app.logger.warning("CSRF token mancante su %s da IP %s", request.path, get_client_ip())
         abort(400, description="Token CSRF mancante o non valido.")
     # verifica token sulle richeste POST (login, registrazione, logout)
