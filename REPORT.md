@@ -312,3 +312,9 @@ Remove-Item csrf_cookies.txt, login_page.html -ErrorAction SilentlyContinue
 ```
 
 
+## CRUD delle prenotazioni (`Booking`), proprietà (*ownership*) e validazione
+
+### Controllo di proprietà (*ownership*) e validazione degli input
+- **Proprietà della risorsa:** ogni operazione di lettura, modifica o cancellazione su una prenotazione verifica che l'utente autenticato sia il proprietario della `Booking` (oppure disponga dei permessi previsti dal ruolo, restituendo `403` in caso di accesso non autorizzato).
+- **Validazione degli input:** controllo rigoroso di campi obbligatori, formati/tipi di dato, date e stati/quantità lato server prima della persistenza su database, con feedback chiaro all'utente e senza `500` su input malformati.
+- **Protezione CSRF sulle mutazioni:** tutte le azioni `POST` (creazione, aggiornamento, cancellazione) includono il `csrf_token` valido.
