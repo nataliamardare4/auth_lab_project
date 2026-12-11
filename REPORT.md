@@ -53,7 +53,6 @@ Abbiamo definito tre tabelle relazionali usando la sintassi tipizzata di SQLAlch
 - **`Role` (`roles`):** rappresenta i ruoli applicativi (`user` e `admin`) con `id` e `name` univoco, collegata a `User` tramite `relationship`.
 - **`User` (`users`):** rappresenta gli utenti con `username` ed `email` univoci e indicizzati, `password_hash`, `role_id` (`ForeignKey("roles.id")`), `created_at` in UTC e relazione verso `Booking` (`cascade="all, delete-orphan"`).
 - **`Booking` (`bookings`):** rappresenta le prenotazioni/richieste collegate a ciascun utente tramite `user_id` (`ForeignKey("users.id")`), con campi `title`, `booking_date`, `status`, `notes` e `created_at`.
-- **Perché `db.select(...)` e `seed_roles()`:** l'uso di `db.select(...)` costruisce query esplicite e parametrizzate riducendo il rischio di SQL injection, mentre `seed_roles()` controlla i ruoli già presenti e inserisce solo quelli mancanti (`admin` e `user`), così l'operazione è ripetibile senza creare duplicati.
 
 ## Template Jinja2, componenti riutilizzabili e prima vista dinamica
 
@@ -130,10 +129,6 @@ In questo passaggio ho implementato il flusso completo di registrazione, login e
 ### Test da prompt e note di esecuzione
 - Eseguendo i comandi dal Prompt dei comandi (`cmd.exe`) anziché da PowerShell, i cmdlet `Measure-Command` e `Remove-Item` non sono stati riconosciuti (`not recognized as an internal or external command`), mentre le chiamate `curl.exe` hanno restituito `Access is denied.` (da rieseguire nella cartella del progetto con il server Flask attivo su `127.0.0.1:5000`, usando `del cookies.txt` su `cmd.exe` oppure `Measure-Command` e `Remove-Item` su PowerShell).
 
-## Test HTTP da terminale con `curl.exe` (`cmd.exe` e PowerShell)
-
-Abbiamo verificato il comportamento HTTP dell'applicazione direttamente da riga di comando tramite `curl.exe` verso `http://127.0.0.1:5000`, confrontando la sintassi per **Prompt dei comandi (`cmd.exe`)** e **PowerShell** (dove `Measure-Command` e `Remove-Item` sono cmdlet nativi, mentre su `cmd.exe` si usa `del cookies.txt`).
-
 ### Confronto dei tempi di risposta: login regolare vs login con delay simulato
 
 Confrontare i tempi di risposta tra **utente inesistente (con delay simulato)**, **utente esistente con password errata** e **login regolare riuscito** permette di osservare concretamente come si comporta l'endpoint `/auth/login` nei diversi rami di esecuzione. In ambito security, questo esperimento aiuta a ragionare sui *timing side-channel* (differenze temporali tra risposte) e a valutare il compromesso tra simulazione del tempo di elaborazione, uniformità della risposta e tenuta del server sotto carico.
@@ -145,21 +140,21 @@ Su PowerShell è possibile eseguire più ripetizioni per ciascuno dei tre scenar
 # Scenario A: utente inesistente (attiva il delay simulato)
 1..5 | ForEach-Object {
   (Measure-Command {
-    curl.exe -s -o NUL -w "%{http_code}\n" -X POST -d "identifier=inesistente@test.it&password=Password123!" [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login)
+    curl.exe -s -o NUL -w "%{http_code}\n" -X POST -d "identifier=inesistente@test.it&password=Password123!" [http://127.0.0.1:5000/](http://127.0.0.1:5000/)
   }).TotalMilliseconds
 }
 
 # Scenario B: utente esistente con password errata (esegue check_password_hash con esito negativo)
 1..5 | ForEach-Object {
   (Measure-Command {
-    curl.exe -s -o NUL -w "%{http_code}\n" -X POST -d "identifier=mario@test.it&password=PasswordSbagliata!" [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login)
+    curl.exe -s -o NUL -w "%{http_code}\n" -X POST -d "identifier=mario@test.it&password=PasswordSbagliata!" [http://127.0.0.1:5000/](http://127.0.0.1:5000/)
   }).TotalMilliseconds
 }
 
 # Scenario C: login regolare riuscito (utente esistente con password corretta)
 1..5 | ForEach-Object {
   (Measure-Command {
-    curl.exe -s -o NUL -w "%{http_code}\n" -X POST -d "identifier=mario@test.it&password=Password123!" [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login)
+    curl.exe -s -o NUL -w "%{http_code}\n" -X POST -d "identifier=mario@test.it&password=Password123!" [http://127.0.0.1:5000/](http://127.0.0.1:5000/)
   }).TotalMilliseconds
 }
 ```
@@ -216,6 +211,7 @@ Abbiamo misurato 5 ripetizioni per ciascuno dei tre scenari tramite `Measure-Com
 ### 3. Verifica utenti nel database e nota sull'esecuzione `python -c`
 - Il comando `python -c "from app import create_app; ..."` eseguito nella directory del progetto (`auth_lab_flask`) ha restituito `ModuleNotFoundError: No module named 'app'` perché l'esecuzione con `-c` non include automaticamente la cartella di lavoro corrente in `sys.path` (per ispezionare rapidamente il DB da riga di comando senza aggiungere `sys.path` si può usare `python -m ...` o aggiungere `import sys; sys.path.insert(0, '.')`).
 - `DUMMY_PASSWORD_HASH` è mantenuto come hash di fallback a livello applicativo e non inserisce alcun utente finto nella tabella `users`.
+- **Risultato verifica utenti:** la query su `User.username` e `User.email` ha restituito `['testUtente', 'mario_test']`, confermando la presenza dei soli account di test e l'assenza di utenti finti.
 
 ### Conclusioni della validazione
 - **Efficacia senza `time.sleep`:** eliminando `time.sleep` e usando `DUMMY_PASSWORD_HASH`, i tempi medi restano ravvicinati tra i tre scenari (`~151.13 ms` su utente inesistente, `~160.54 ms` su password errata, `~185.88 ms` sul login riuscito) senza bloccare i worker del server.
@@ -229,15 +225,13 @@ Per rafforzare il flusso di login oltre al messaggio uniforme (`"Credenziali non
 - **Rate limiting a finestra scorrevole:** contatore in memoria (`LoginRateLimiter`) per chiave `IP + identificativo` (massimo 5 tentativi falliti in 60 secondi), con risposta `429` al superamento della soglia e reset del contatore dopo un login valido.
 - **Monitoraggio dei tentativi falliti:** registrazione di avvisi (`app.logger.warning`) sui tentativi di login non riusciti, sui blocchi per rate limit e sulle anomalie CSRF, senza esporre dettagli sensibili nella risposta all'utente.
 
-### Verifica utenti nel database (nota su `python -c`)
-- Eseguendo `python -c "..."` senza aggiungere la directory corrente a `sys.path`, Python può restituire `ModuleNotFoundError: No module named 'app'`. Aggiungendo `import sys; sys.path.insert(0, '.')` (oppure usando `python -m flask shell`) nella root del progetto la query funziona regolarmente.
 
 ### Test del rate limiter su `/auth/login` e interazione con CSRF
 
 - **Prima esecuzione (senza `csrf_token`):**
 ```powershell
 1..6 | ForEach-Object {
-  $code = curl.exe -s -o NUL -w "%{http_code}" -X POST -d "identifier=inesistente@test.it&password=Password123!" [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login)
+  $code = curl.exe -s -o NUL -w "%{http_code}" -X POST -d "identifier=inesistente@test.it&password=Password123!" [http://127.0.0.1:5000/](http://127.0.0.1:5000/)
   "Tentativo $_ -> HTTP $code"
 }
 ```
@@ -246,14 +240,14 @@ Per rafforzare il flusso di login oltre al messaggio uniforme (`"Credenziali non
 - **Esecuzione con `csrf_token` valido e cookie di sessione:**
   1. Richiesta `GET` su `/auth/login` salvando il cookie di sessione in `csrf_cookies.txt` ed estraendo il valore di `csrf_token` dall'HTML:
 ```powershell
-curl.exe -s -c csrf_cookies.txt [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login) -o login_page.html
+curl.exe -s -c csrf_cookies.txt [http://127.0.0.1:5000/](http://127.0.0.1:5000/) -o login_page.html
 $token = ([regex]::Match((Get-Content login_page.html -Raw), 'name="csrf_token"\s+value="([^"]+)"')).Groups[1].Value
 $token
 ```
   2. Esecuzione delle richieste `POST` includendo `csrf_token=$token` nei dati e `-b csrf_cookies.txt`:
 ```powershell
 1..6 | ForEach-Object {
-  $code = curl.exe -s -o NUL -w "%{http_code}" -b csrf_cookies.txt -X POST -d "csrf_token=$token&identifier=inesistente@test.it&password=Password123!" [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login)
+  $code = curl.exe -s -o NUL -w "%{http_code}" -b csrf_cookies.txt -X POST -d "csrf_token=$token&identifier=inesistente@test.it&password=Password123!" [http://127.0.0.1:5000/](http://127.0.0.1:5000/)
   "Tentativo $_ -> HTTP $code"
 }
 ```
@@ -265,7 +259,9 @@ Remove-Item csrf_cookies.txt, login_page.html -ErrorAction SilentlyContinue
 
 - **Verifica log applicativi e utenti in `users`:**
   - La verifica sulla tabella `users` ha confermato la presenza dei soli account di test (`['testUtente', 'mario_test']`), senza utenti fittizi.
-  - Sul terminale del server Flask vengono registrati i warning applicativi (`app.logger.warning`) in corrispondenza dei tentativi falliti e del superamento della soglia di rate limiting.### Perché non abbiamo usato direttamente `request.remote_addr`
+  - Sul terminale del server Flask vengono registrati i warning applicativi (`app.logger.warning`) in corrispondenza dei tentativi falliti e del superamento della soglia di rate limiting.
+  
+### Perché non abbiamo usato direttamente `request.remote_addr`
 
 Come osservazione facoltativa, ho preferito non usare unicamente `request.remote_addr` in modo diretto. Per questo ho incapsulato la risoluzione introducendo l'helper `get_client_ip()`:
 
@@ -273,36 +269,30 @@ Come osservazione facoltativa, ho preferito non usare unicamente `request.remote
 - **Estensibilità con fallback sicuro:** `get_client_ip()` legge l'eventuale primo indirizzo in `X-Forwarded-For` e ripiega su `request.remote_addr` quando l'header non è presente.
 - **Nota di sicurezza per la produzione:** l'header `X-Forwarded-For` può essere falsificato dal client se esposto direttamente senza un reverse proxy fidato; in produzione va quindi considerato affidabile solo dopo aver configurato correttamente il proxy/middleware (es. `Werkzeug` `ProxyFix`).
 
-### Perché non ho usato direttamente `request.remote_addr`
-
-- **Limite dietro reverse proxy / load balancer:** `request.remote_addr` indica l'IP dell'ultimo hop di rete che si collega all'applicazione. Se l'app sta dietro un reverse proxy o un bilanciatore, più client possono apparire con lo stesso `remote_addr`, rendendo il rate limiting per IP meno preciso.
-- **Risoluzione con `X-Forwarded-For` e fallback:** `get_client_ip()` legge l'eventuale primo indirizzo in `X-Forwarded-For` e ripiega su `request.remote_addr` quando l'header non è presente.
-- **Nota di sicurezza per la produzione:** l'header `X-Forwarded-For` può essere falsificato dal client se esposto direttamente senza un reverse proxy fidato; in produzione va quindi considerato affidabile solo dopo aver configurato correttamente il proxy/middleware (es. `Werkzeug` `ProxyFix`).
-
 #### Dimostrazione pratica con `curl.exe` su PowerShell
 
 1. Ottenimento del cookie di sessione e del `csrf_token`:
 ```powershell
-curl.exe -s -c csrf_cookies.txt [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login) -o login_page.html
+curl.exe -s -c csrf_cookies.txt [http://127.0.0.1:5000/](http://127.0.0.1:5000/) -o login_page.html
 $token = ([regex]::Match((Get-Content login_page.html -Raw), 'name="csrf_token"\s+value="([^"]+)"')).Groups[1].Value
 ```
 
 2. Primi 5 tentativi falliti simulando `X-Forwarded-For: 10.0.0.1` (`HTTP 401`):
 ```powershell
 1..5 | ForEach-Object {
-  $code = curl.exe -s -o NUL -w "%{http_code}" -b csrf_cookies.txt -H "X-Forwarded-For: 10.0.0.1" -X POST -d "csrf_token=$token&identifier=inesistente@test.it&password=Password123!" [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login)
+  $code = curl.exe -s -o NUL -w "%{http_code}" -b csrf_cookies.txt -H "X-Forwarded-For: 10.0.0.1" -X POST -d "csrf_token=$token&identifier=inesistente@test.it&password=Password123!" [http://127.0.0.1:5000/](http://127.0.0.1:5000/)
   "IP 10.0.0.1 - Tentativo $_ -> HTTP$code"
 }
 ```
 
 3. 6° tentativo con lo stesso `X-Forwarded-For: 10.0.0.1` (superamento soglia -> `HTTP 429`):
 ```powershell
-curl.exe -s -o NUL -w "IP 10.0.0.1 - Tentativo 6 -> HTTP %{http_code}`n" -b csrf_cookies.txt -H "X-Forwarded-For: 10.0.0.1" -X POST -d "csrf_token=$token&identifier=inesistente@test.it&password=Password123!" [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login)
+curl.exe -s -o NUL -w "IP 10.0.0.1 - Tentativo 6 -> HTTP %{http_code}`n" -b csrf_cookies.txt -H "X-Forwarded-For: 10.0.0.1" -X POST -d "csrf_token=$token&identifier=inesistente@test.it&password=Password123!" [http://127.0.0.1:5000/](http://127.0.0.1:5000/)
 ```
 
 4. Verifica con un secondo IP simulato (`X-Forwarded-For: 10.0.0.2`) sullo stesso identificativo e stessa connessione loopback (`127.0.0.1`):
 ```powershell
-curl.exe -s -o NUL -w "IP 10.0.0.2 - HTTP %{http_code}`n" -b csrf_cookies.txt -H "X-Forwarded-For: 10.0.0.2" -X POST -d "csrf_token=$token&identifier=inesistente@test.it&password=Password123!" [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login)
+curl.exe -s -o NUL -w "IP 10.0.0.2 - HTTP %{http_code}`n" -b csrf_cookies.txt -H "X-Forwarded-For: 10.0.0.2" -X POST -d "csrf_token=$token&identifier=inesistente@test.it&password=Password123!" [http://127.0.0.1:5000/](http://127.0.0.1:5000/)
 ```
 Poiché `get_client_ip()` restituisce `10.0.0.2`, la chiave di rate limiting `build_login_rate_key()` risulta distinta da quella di `10.0.0.1`, quindi la richiesta non è bloccata con `429` (`HTTP 401`), dimostrando concretamente come `get_client_ip()` differenzia gli indirizzi rispetto al solo `request.remote_addr`.
 
@@ -311,25 +301,20 @@ Poiché `get_client_ip()` restituisce `10.0.0.2`, la chiave di rate limiting `bu
 Remove-Item csrf_cookies.txt, login_page.html -ErrorAction SilentlyContinue
 ```
 
-
-## CRUD delle prenotazioni (`Booking`), proprietà (*ownership*) e validazione
+## CRUD delle prenotazioni (`Booking`)
 
 ### Controllo di proprietà (*ownership*) e validazione degli input
+
 - **Proprietà della risorsa:** ogni operazione di lettura, modifica o cancellazione su una prenotazione verifica che l'utente autenticato sia il proprietario della `Booking` (oppure disponga dei permessi previsti dal ruolo, restituendo `403` in caso di accesso non autorizzato).
 - **Validazione degli input:** controllo rigoroso di campi obbligatori, formati/tipi di dato, date e stati/quantità lato server prima della persistenza su database, con feedback chiaro all'utente e senza `500` su input malformati.
 - **Protezione CSRF sulle mutazioni:** tutte le azioni `POST` (creazione, aggiornamento, cancellazione) includono il `csrf_token` valido.
-
-### Verifica utenti nel database (nota su `python -c`)
-
-- Eseguendo `python -c "..."` senza aggiungere la directory corrente a `sys.path`, Python può restituire `ModuleNotFoundError: No module named 'app'`. Aggiungendo `import sys; sys.path.insert(0, '.')` (oppure usando `python -m flask shell`) nella root del progetto l'ispezione del database funziona regolarmente.
-- **Risultato verifica utenti:** la query su `User.username` e `User.email` ha restituito `['testUtente', 'mario_test']`, confermando la presenza dei soli account di test e l'assenza di utenti finti.
 
 ### Test del rate limiter su `/auth/login` e interazione con CSRF
 
 - **Prima esecuzione (senza `csrf_token`):**
 ```powershell
 1..6 | ForEach-Object {
-  $code = curl.exe -s -o NUL -w "%{http_code}" -X POST -d "identifier=inesistente@test.it&password=Password123!" [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login)
+  $code = curl.exe -s -o NUL -w "%{http_code}" -X POST -d "identifier=inesistente@test.it&password=Password123!" [http://127.0.0.1:5000/](http://127.0.0.1:5000/)
   "Tentativo $_ -> HTTP $code"
 }
 ```
@@ -337,11 +322,11 @@ Remove-Item csrf_cookies.txt, login_page.html -ErrorAction SilentlyContinue
 
 - **Esecuzione con `csrf_token` valido e cookie di sessione:**
 ```powershell
-curl.exe -s -c csrf_cookies.txt [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login) -o login_page.html
+curl.exe -s -c csrf_cookies.txt [http://127.0.0.1:5000/](http://127.0.0.1:5000/) -o login_page.html
 $token = ([regex]::Match((Get-Content login_page.html -Raw), 'name="csrf_token"\s+value="([^"]+)"')).Groups[1].Value
 
 1..6 | ForEach-Object {
-  $code = curl.exe -s -o NUL -w "%{http_code}" -b csrf_cookies.txt -X POST -d "csrf_token=$token&identifier=inesistente@test.it&password=Password123!" [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login)
+  $code = curl.exe -s -o NUL -w "%{http_code}" -b csrf_cookies.txt -X POST -d "csrf_token=$token&identifier=inesistente@test.it&password=Password123!" [http://127.0.0.1:5000/](http://127.0.0.1:5000/)
   "Tentativo $_ -> HTTP $code"
 }
 
@@ -349,41 +334,18 @@ Remove-Item csrf_cookies.txt, login_page.html -ErrorAction SilentlyContinue
 ```
   I tentativi falliti hanno restituito `HTTP 401` fino al superamento della soglia e `HTTP 429` al 6° tentativo (`Tentativo 6 -> HTTP 429`), con registrazione dei warning nei log applicativi.
 
-### Perché non abbiamo usato direttamente `request.remote_addr` e dimostrazione pratica
+## CRUD delle prenotazioni (`Booking`), proprietà (*ownership*) e validazione
 
-- **Limite dietro reverse proxy / load balancer:** `request.remote_addr` rappresenta l'indirizzo dell'ultimo hop di rete connesso all'app. Dietro un proxy o un bilanciatore, più client possono condividere lo stesso `remote_addr`, riducendo la precisione del rate limiting per singolo IP.
-- **Risoluzione con `X-Forwarded-For` e fallback:** `get_client_ip()` legge l'eventuale primo indirizzo in `X-Forwarded-For` e ripiega su `request.remote_addr` quando l'header manca.
-- **Nota di sicurezza per la produzione:** `X-Forwarded-For` può essere manipolato da un client se esposto senza proxy fidati; in produzione va considerato attendibile solo dopo aver configurato correttamente il reverse proxy o `ProxyFix`.
+### Modello, rotte e controllo di proprietà (*ownership*)
+- **Risorsa collegata all'utente:** ogni prenotazione (`Booking`) è associata a un utente tramite `user_id` (`ForeignKey("users.id")`) con campi `title`, `booking_date`, `status`, `notes` e `created_at`.
+- **Lista (`GET /bookings/`):** richiede l'autenticazione (`@login_required`); l'utente `admin` visualizza tutte le prenotazioni, mentre un utente standard vede solo quelle con `Booking.user_id == g.current_user.id`.
+- **Operazioni su singola risorsa (`detail`, `edit`, `delete`):** recuperano il record (`db.get_or_404`) e verificano `_can_manage_booking(booking)` (proprietario oppure ruolo `admin`), restituendo `HTTP 403` (`abort(403)`) in caso di accesso non autorizzato. In creazione (`POST /bookings/new`), `user_id` viene impostato sempre lato server sull'utente autenticato.
 
-1. Ottenimento di cookie e `csrf_token`:
-```powershell
-curl.exe -s -c csrf_cookies.txt [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login) -o login_page.html
-$token = ([regex]::Match((Get-Content login_page.html -Raw), 'name="csrf_token"\s+value="([^"]+)"')).Groups[1].Value
-```
-2. Primi 5 tentativi su `X-Forwarded-For: 10.0.0.1` (`HTTP 401`):
-```powershell
-1..5 | ForEach-Object {
-  $code = curl.exe -s -o NUL -w "%{http_code}" -b csrf_cookies.txt -H "X-Forwarded-For: 10.0.0.1" -X POST -d "csrf_token=$token&identifier=inesistente@test.it&password=Password123!" [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login)
-  "IP 10.0.0.1 - Tentativo $_ -> HTTP $code"
-}
-```
-3. 6° tentativo su `X-Forwarded-For: 10.0.0.1` (`HTTP 429`):
-```powershell
-curl.exe -s -o NUL -w "IP 10.0.0.1 - Tentativo 6 -> HTTP %{http_code}`n" -b csrf_cookies.txt -H "X-Forwarded-For: 10.0.0.1" -X POST -d "csrf_token=$token&identifier=inesistente@test.it&password=Password123!" [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login)
-```
-4. Richiesta successiva con `X-Forwarded-For: 10.0.0.2` sullo stesso identificativo e stessa connessione loopback (`127.0.0.1`):
-```powershell
-curl.exe -s -o NUL -w "IP 10.0.0.2 - HTTP %{http_code}`n" -b csrf_cookies.txt -H "X-Forwarded-For: 10.0.0.2" -X POST -d "csrf_token=$token&identifier=inesistente@test.it&password=Password123!" [http://127.0.0.1:5000/auth/login](http://127.0.0.1:5000/auth/login)
-```
-  Il risultato `HTTP 401` (non `429`) mostra che `get_client_ip()` distingue la chiave di rate limit in base all'indirizzo inoltrato rispetto al solo `request.remote_addr`.
+### Validazione degli input lato server e sicurezza CSRF
+- **Controlli sui campi:** in creazione e modifica lato server vengono verificati `title` (obbligatorio, massimo 100 caratteri), `booking_date` (obbligatorio, data ISO valida `YYYY-MM-DD` non nel passato), `status` (ammessi solo `pending`, `confirmed`, `cancelled`) e `notes` (opzionale, massimo 1000 caratteri). In caso di errore, il form viene riproposto con messaggio `flash` e status `HTTP 400`.
+- **Protezione CSRF:** tutti i form `POST` (creazione, modifica ed eliminazione) includono `<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">` e vengono validati a monte tramite `validate_csrf_token()`.
 
-5. Pulizia file temporanei:
-```powershell
-Remove-Item csrf_cookies.txt, login_page.html -ErrorAction SilentlyContinue
-```
-
-### CRUD delle prenotazioni (`Booking`), proprietà (*ownership*) e validazione
-
-- **Controllo di proprietà e ruoli:** `GET /bookings/` mostra tutte le prenotazioni solo ad `admin` e filtra su `Booking.user_id == g.current_user.id` per gli utenti standard; le azioni su singolo record (`detail`, `edit`, `delete`) verificano `_can_manage_booking(booking)` e restituiscono `403` in caso di accesso non autorizzato. `user_id` viene assegnato lato server in creazione.
-- **Validazione lato server:** controllo di `title` (obbligatorio, massimo 100 caratteri), `booking_date` (obbligatorio, formato ISO `YYYY-MM-DD`, non nel passato), `status` (`pending`, `confirmed`, `cancelled`) e `notes` (opzionale, massimo 1000 caratteri), con riproposizione del form e status `400` in caso di errori.
-- **Protezione CSRF:** ogni form `POST` (creazione, modifica ed eliminazione) include `<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">`.
+### Template prenotazioni (`app/templates/bookings/`)
+- **`index.html`:** elenca le prenotazioni accessibili all'utente con collegamenti a dettaglio, modifica, creazione e form `POST` di eliminazione.
+- **`form.html`:** gestisce sia la creazione (`/bookings/new`) sia la modifica (`/bookings/<id>/edit`), ripopolando i valori inseriti in caso di errore di validazione.
+- **`detail.html`:** mostra i dettagli della singola prenotazione con pulsanti di modifica, eliminazione (`POST`) e ritorno all'elenco.
