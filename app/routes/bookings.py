@@ -76,7 +76,7 @@ def _parse_and_validate_booking_form(form_data):
     payload = {
         "title": title,
         "booking_date": normalized_date,
-        "guests": status,
+        "status": status,
         "notes": notes or None,
     }
     return payload, errors
