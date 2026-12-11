@@ -487,8 +487,12 @@ curl.exe -s -o NUL -w "Verifica post-delete /bookings/$bookingId -> HTTP %{http_
 # 6. Pulizia file temporanei di test
 Remove-Item u1_cookies.txt, u2_cookies.txt, reg1.html, log1.html, reg2.html, log2.html, new_b.html, list_b.html, edit_b.html, del_b.html -ErrorAction SilentlyContinue
 
-
+```
 ### 5. Conclusioni
-- L'intero ciclo **CRUD** su `Booking` funziona in modo coerente con i requisiti di sicurezza e integrità dei dati: ogni operazione su singolo record è subordinata a sessione autenticata, controllo di proprietà (`403` su risorse altrui), validazione rigorosa lato server (`400` su input non validi, nessun `500` applicativo) e verifica CSRF su tutte le richieste `POST`.
-- L'uso di cookie di sessione persistenti (`-c` / `-b`) e l'estrazione dinamica del `csrf_token` per ciascun form garantiscono la coerenza crittografica tra sessione e token durante i test automatizzati da riga di comando.
+-L'intero ciclo **CRUD** su `Booking` funziona in modo coerente con i requisiti di sicurezza e integrità dei dati: ogni operazione su singolo record è subordinata a sessione autenticata, controllo di proprietà (`403` su risorse altrui), validazione rigorosa lato server (`400` su input non validi, nessun `500` applicativo) e verifica CSRF su tutte le richieste `POST`.
+-L'uso di cookie di sessione persistenti (`-c` / `-b`) e l'estrazione dinamica del `csrf_token` per ciascun form garantiscono la coerenza crittografica tra sessione e token durante i test automatizzati da riga di comando.
 
+## Area amministrativa (`/admin/dashboard`)
+### Implementazione della dashboard amministrativa (`app/routes/admin.py`, `app/templates/admin/dashboard.html`)
+- ho aggiornato la rotta `GET /admin/dashboard` (protetta da `@role_required("admin")`) affinché interroghi utenti, ruoli e prenotazioni tramite `db.session.scalars(db.select(...))` e renderizzi il nuovo template `app/templates/admin/dashboard.html` estendendo `base.html`.
+- la rotta iniziale restituiva solo una stringa statica; collegare i dati reali dal database e mostrare una tabella riepilogativa di utenti e prenotazioni rende la vista amministrativa concreta mantenendo il blocco `403` per i ruoli non autorizzati e il redirect al login per gli utenti non autenticati.
