@@ -534,4 +534,13 @@ Remove-Item u1_cookies.txt, u2_cookies.txt, reg1.html, log1.html, reg2.html, log
   - **Scadenza del token non deterministica con `time.sleep(1.1)` e `max_age=1`:** poiché `itsdangerous.timed` gestisce i timestamp a secondi interi, un breve `sleep` poteva risultare non ancora scaduto rispetto a `max_age=1`; risolto simulando l'avanzamento temporale tramite `monkeypatch`.
   - **`AttributeError: 'function' object has no attribute 'time'`:** sostituendo `itsdangerous.timed.time` con una funzione `lambda`, la chiamata interna `time.time()` del modulo `itsdangerous` ha tentato di accedere a `.time` su una funzione; risolto salvando il riferimento originale (`real_time = time.time`) e applicando `monkeypatch.setattr("time.time", lambda: real_time() + 10)`.
 
-  
+
+
+  ![Risultati esecuzione pytest](docs/images/pytest_password_reset.png)
+
+  * **Interpretazione dell'output di `pytest`:** Tutti e **3 i test ** (`collected 3 items`) sono terminati con esito **`PASSED` (100%)**:
+  1. `test_forgot_password_uniform_response_and_email_simulation`: conferma la risposta uniforme su `/auth/forgot-password` e l'invio simulato dell'email solo per account esistenti.
+  2. `test_reset_password_invalid_and_expired_token`: verifica il rifiuto (`400`) di token alterati o scaduti.
+  3. `test_reset_password_validation_and_token_invalidation_after_use`: conferma la validazione della nuova password, l'aggiornamento dell'hash nel database e l'invalidazione immediata del token dopo il primo utilizzo.
+
+
