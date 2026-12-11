@@ -500,3 +500,8 @@ Remove-Item u1_cookies.txt, u2_cookies.txt, reg1.html, log1.html, reg2.html, log
 ### Verifica accessi su `/admin/dashboard`
 - assegnato il ruolo `admin` all'account `testadmin` tramite script CLI su database SQLite e verificati i tre scenari di accesso su `/admin/dashboard`: utente non autenticato, utente con ruolo `user` e utente autenticato con ruolo `admin`.
 - conferma end-to-end che la protezione basata su `@role_required("admin")` reindirizza al login chi non è autenticato (`302`), blocca gli utenti standard (`403`) e consente l'accesso alla dashboard con query reali solo agli amministratori (`200`), senza alterare la regola di registrazione pubblica che assegna sempre il ruolo `user`.
+
+
+#### Conferma password in registrazione (`app/routes/auth.py`, `app/templates/auth/register.html`)
+- aggiunto il campo `confirm_password` ("Ripeti password") nel form di registrazione e controllato lato server in `POST /auth/register` che sia compilato e identico a `password` (restituendo `HTTP 400` con messaggio `flash` `"danger"` in caso contrario).
+- riduce il rischio che l'utente completi la registrazione con un refuso nella password senza accorgersene, mantenendo la verifica definitiva e sicura lato server anche se la validazione HTML viene aggirata.
