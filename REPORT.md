@@ -515,3 +515,5 @@ Remove-Item u1_cookies.txt, u2_cookies.txt, reg1.html, log1.html, reg2.html, log
 ### Rotte, template e simulazione email (`app/password_reset.py`, `app/routes/auth.py`, `app/templates/auth/`)
 - aggiunto `send_password_reset_email` in `app/password_reset.py` per registrare il link di reset tramite logger applicativo, implementate le rotte `/auth/forgot-password` e `/auth/reset-password/<token>` in `app/routes/auth.py` e creati i template `forgot_password.html` e `reset_password.html` con protezione CSRF e validazione della nuova password.
 - consente di testare l'intero ciclo di recupero password in locale senza un server SMTP reale, mantenendo una risposta uniforme in richiesta reset (per non rivelare l'esistenza di un account), verificando validità e scadenza del token e invalidandolo automaticamente dopo l'aggiornamento dell'hash password.
+
+- **Aggiornamento pagina di login (`app/templates/auth/login.html`):** aggiunto il collegamento a `url_for('auth.forgot_password')` nella vista di login così l'utente può avviare il recupero password direttamente dall'interfaccia senza dover digitare l'URL manualmente.
