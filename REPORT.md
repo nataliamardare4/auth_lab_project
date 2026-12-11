@@ -563,3 +563,17 @@ python -m pytest tests\test_password_reset.py -v -s
 In modalità verbosa (-v) disabilitando la cattura dell'output (-s), così stdout e i log vengono mostrati in diretta nel terminale senza alterare il database reale.
 ```powershell
 python -m pytest tests\test_password_reset.py -v -s
+```
+#### Metodo 2 — Verifica interattiva con `python run.py` (database reale e flusso end-to-end)
+
+-  verificato l'intero flusso di recupero e reimpostazione password dal vivo avviando l'applicazione Flask sul database reale (`mario@example.com`), ispezionando in console la generazione del link firmato `/auth/reset-password/<token>`, il testo dell'email simulata, i codici di stato HTTP (`302` -> `200`) e le notifiche (`flash`) nell'interfaccia.
+- consente di validare il comportamento reale dell'applicazione end-to-end (dal form `/auth/forgot-password` al reindirizzamento su `/auth/login` e all'apertura del link con token), verificando che la simulazione email avvenga solo per account esistenti senza dipendere da un server SMTP esterno.
+![Risultati reset password](docs/images/test_reset_pass_link.png)
+1. Avvia l'applicazione in modalità debug (con ricaricamento automatico alle modifiche e livello di log `INFO` attivo su `app.logger`):
+
+```powershell
+cd C:\Users\User\Documents\2026_Corso_Program_Python\Laboratore_2026\auth_lab_flask\auth_lab_project
+$env:FLASK_DEBUG="1"
+python run.py
+```
+![Risultati reset password](docs/images/test_link_scaduto.png)
