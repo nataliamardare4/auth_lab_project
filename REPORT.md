@@ -509,3 +509,9 @@ Remove-Item u1_cookies.txt, u2_cookies.txt, reg1.html, log1.html, reg2.html, log
 ### Correzione link registrazione e visibilità voce `Admin` nella navbar (`app/templates/partials/navbar.html`)
 - corretto il link `Registrati` per utenti non autenticati affinché punti a `url_for('auth.register')` anziché a `url_for('admin.dashboard')`, e condizionata la visualizzazione del link `Admin` ai soli utenti autenticati con ruolo `admin`.
 - il link errato reindirizzava a `/auth/login?next=/admin/dashboard` quando si cliccava su `Registrati`, mentre mostrare `Admin` agli utenti standard esponeva un collegamento riservato nell'interfaccia pur restando protetto lato server da `@role_required("admin")`. La separazione dei ruoli in registrazione mantiene invariato l'assegnazione automatica del ruolo `user` secondo il principio del minimo privilegio.
+
+## Flusso di recupero password e simulazione invio email
+
+### Rotte, template e simulazione email (`app/password_reset.py`, `app/routes/auth.py`, `app/templates/auth/`)
+- aggiunto `send_password_reset_email` in `app/password_reset.py` per registrare il link di reset tramite logger applicativo, implementate le rotte `/auth/forgot-password` e `/auth/reset-password/<token>` in `app/routes/auth.py` e creati i template `forgot_password.html` e `reset_password.html` con protezione CSRF e validazione della nuova password.
+- consente di testare l'intero ciclo di recupero password in locale senza un server SMTP reale, mantenendo una risposta uniforme in richiesta reset (per non rivelare l'esistenza di un account), verificando validità e scadenza del token e invalidandolo automaticamente dopo l'aggiornamento dell'hash password.
