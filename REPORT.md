@@ -544,3 +544,8 @@ Remove-Item u1_cookies.txt, u2_cookies.txt, reg1.html, log1.html, reg2.html, log
   3. `test_reset_password_validation_and_token_invalidation_after_use`: conferma la validazione della nuova password, l'aggiornamento dell'hash nel database e l'invalidazione immediata del token dopo il primo utilizzo.
 
 
+### Verifica del contenuto dell'email simulata e rifinitura della suite `pytest` (`tests/test_password_reset.py`)
+  - Aggiornato `tests/test_password_reset.py` per importare `send_password_reset_email` direttamente da `app.password_reset` e verificare tramite la fixture `caplog` (`caplog.set_level("INFO")`) che il logger applicativo registri effettivamente il blocco `[SIMULATED EMAIL]`, l'indirizzo del destinatario e il link di ripristino password.
+  - Allineati i commenti di test in `test_reset_password_invalid_and_expired_token` alla soglia effettivamente usata (`max_age=5` con simulazione temporale tramite `monkeypatch` su `time.time`) e ripuliti i controlli sul flusso di recupero password.
+
+  - Evita di lasciare fixture o configurazioni di log (`caplog`) non verificate da asserzioni esplicite e assicura che la simulazione testuale dell'email di recupero/ripristino password sia coperta in modo automatico e leggibile nella suite di test.
