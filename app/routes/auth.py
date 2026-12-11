@@ -26,6 +26,16 @@ def _is_safe_next_url(next_url: str | None) -> bool:
     parsed = urlparse(next_url)
     return parsed.scheme == "" and parsed.netloc == "" and next_url.startswith("/")
 
+def _validate_password_strength(password: str) -> list[str]:
+    """Verifica i requisiti minimi della password in registrazione."""
+    errors: list[str] = []
+    if len(password) < 8:
+        errors.append("La password deve contenere almeno 8 caratteri.")
+    if not any(ch.isalpha() for ch in password):
+        errors.append("La password deve contenere almeno una lettera.")
+    if not any(ch.isdigit() for ch in password):
+        errors.append("La password deve contenere almeno un numero.")
+    return errors
 
 @auth_bp.route("/register", methods=["GET", "POST"])
 def register():
@@ -33,29 +43,43 @@ def register():
         username = (request.form.get("username") or "").strip()
         email = (request.form.get("email") or "").strip().lower()
         password = request.form.get("password") or ""
+        # verifica che sia presente e coincida con password prima di creare
+        confirm_password = request.form.get("confirm_password") or ""
 
-        if not username or not email or not password:
+        # prima verifica campi obbligatori (400)
+        if not username or not email or not password or not confirm_password:
             flash("Compila tutti i campi obbligatori.", "danger")
             return render_template("auth/register.html"), 400
-
-        if len(password) < 8:
-            flash("La password deve contenere almeno 8 caratteri.", "danger")
+        
+        # poi chiama _validate_password_strength(password) (400
+        password_errors = _validate_password_strength(password)
+        if password_errors:
+            for err in password_errors:
+                flash(err, "danger")
             return render_template("auth/register.html"), 400
-
+        
+        # verifica che la password ripetuta coincida (400)
+        if password != confirm_password:
+            flash("Le due password non coincidono.", "danger")
+            return render_template("auth/register.html"), 400
+        
         existing_user = db.session.scalar(
             db.select(User).where(
                 (func.lower(User.email) == email) | (func.lower(User.username) == username.lower())
             )
         )
+        # controlla duplicati di email/username
         if existing_user is not None:
             flash("Username o email già in uso. Prova con altri dati.", "warning")
             return render_template("auth/register.html"), 409
 
+        # recupera il ruolo user
         default_role = db.session.scalar(db.select(Role).where(Role.name == "user"))
         if default_role is None:
             flash("Ruolo predefinito non disponibile.", "danger")
             return render_template("auth/register.html"), 500
 
+        # salva il nuovo User
         new_user = User(
             username=username,
             email=email,
@@ -144,8 +168,11 @@ def login():
         # chiamiamo session.clear() al logout, riga 103
         
         flash(f"Accesso effettuato. Benvenuto, {user.username}.", "success")
+        
         next_url = request.args.get("next") or request.form.get("next")
+        
         if _is_safe_next_url(next_url):
+            # open-redirect check su next
             return redirect(next_url)
         return redirect(url_for("main.index"))
 

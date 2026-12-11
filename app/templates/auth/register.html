@@ -17,8 +17,12 @@
       <input id="email" name="email" type="email" required>
     </div>
     <div style="margin-bottom: 0.75rem;">
-      <label for="password">Password (minimo 8 caratteri)</label><br>
+      <label for="password">Password (minimo 8 caratteri, una lettera e un numero)</label><br>
       <input id="password" name="password" type="password" required minlength="8">
+    </div>
+    <div style="margin-bottom: 0.75rem;">
+      <label for="confirm_password">Ripeti password</label><br>
+      <input id="confirm_password" name="confirm_password" type="password" required minlength="8">
     </div>
     <button type="submit">Registrati</button>
   </form>

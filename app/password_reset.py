@@ -1,0 +1,60 @@
+import hashlib
+from typing import Any
+
+from flask import current_app
+from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
+
+from app.extensions import db
+from app.models import User
+
+RESET_TOKEN_SALT = "auth-lab-password-reset-v1"
+DEFAULT_RESET_MAX_AGE_SECONDS = 1800  # 30 minuti
+
+
+def _get_serializer() -> URLSafeTimedSerializer:
+    secret_key = current_app.config["SECRET_KEY"]
+    return URLSafeTimedSerializer(secret_key=secret_key, salt=RESET_TOKEN_SALT)
+
+
+def _password_fingerprint(password_hash: str) -> str:
+    """Impronta legata all'hash corrente della password per invalidare il token al cambio."""
+    return hashlib.sha256(password_hash.encode("utf-8")).hexdigest()[:16]
+
+
+def generate_password_reset_token(user: User) -> str:
+    """Genera un token firmato e temporaneo legato all'utente e alla sua password attuale."""
+    payload: dict[str, Any] = {
+        "uid": user.id,
+        "pwd_fp": _password_fingerprint(user.password_hash),
+    }
+    return _get_serializer().dumps(payload)
+
+
+def verify_password_reset_token(
+    token: str, max_age: int = DEFAULT_RESET_MAX_AGE_SECONDS
+) -> User | None:
+    """Verifica firma, scadenza e validità del token; restituisce User oppure None."""
+    if not token:
+        return None
+
+    try:
+        data = _get_serializer().loads(token, max_age=max_age)
+    except (BadSignature, SignatureExpired):
+        return None
+
+    if not isinstance(data, dict):
+        return None
+
+    user_id = data.get("uid")
+    pwd_fp = data.get("pwd_fp")
+    if not isinstance(user_id, int) or not isinstance(pwd_fp, str):
+        return None
+
+    user = db.session.get(User, user_id)
+    if user is None:
+        return None
+
+    if _password_fingerprint(user.password_hash) != pwd_fp:
+        return None
+
+    return user
