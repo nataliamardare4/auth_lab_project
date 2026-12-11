@@ -496,3 +496,7 @@ Remove-Item u1_cookies.txt, u2_cookies.txt, reg1.html, log1.html, reg2.html, log
 ### Implementazione della dashboard amministrativa (`app/routes/admin.py`, `app/templates/admin/dashboard.html`)
 - ho aggiornato la rotta `GET /admin/dashboard` (protetta da `@role_required("admin")`) affinché interroghi utenti, ruoli e prenotazioni tramite `db.session.scalars(db.select(...))` e renderizzi il nuovo template `app/templates/admin/dashboard.html` estendendo `base.html`.
 - la rotta iniziale restituiva solo una stringa statica; collegare i dati reali dal database e mostrare una tabella riepilogativa di utenti e prenotazioni rende la vista amministrativa concreta mantenendo il blocco `403` per i ruoli non autorizzati e il redirect al login per gli utenti non autenticati.
+
+### Verifica accessi su `/admin/dashboard`
+- assegnato il ruolo `admin` all'account `testadmin` tramite script CLI su database SQLite e verificati i tre scenari di accesso su `/admin/dashboard`: utente non autenticato, utente con ruolo `user` e utente autenticato con ruolo `admin`.
+- conferma end-to-end che la protezione basata su `@role_required("admin")` reindirizza al login chi non è autenticato (`302`), blocca gli utenti standard (`403`) e consente l'accesso alla dashboard con query reali solo agli amministratori (`200`), senza alterare la regola di registrazione pubblica che assegna sempre il ruolo `user`.
