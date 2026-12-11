@@ -17,6 +17,7 @@ from app.password_reset import (
     generate_password_reset_token,    
     send_password_reset_email,
     verify_password_reset_token,
+    verify_activation_token,
 )
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
@@ -269,3 +270,14 @@ def reset_password(token: str):
         return redirect(url_for("auth.login"))
 
     return render_template("auth/reset_password.html", token=token, invalid_token=False)
+
+@auth_bp.get("/verify-token/<string:activation_token>")
+def verify_token(activation_token: str):
+    """Verifica un token firmato passato nell'URL prima di proseguire nel flusso."""
+    user = verify_activation_token(activation_token)
+    if user is None:
+        flash("Il token di verifica non è valido o è scaduto.", "danger")
+        return render_template("auth/forgot_password.html"), 400
+
+    flash(f"Token verificato correttamente per l'account {user.username}.", "success")
+    return redirect(url_for("auth.login"))

@@ -10,6 +10,10 @@ from app.models import User
 RESET_TOKEN_SALT = "auth-lab-password-reset-v1"
 DEFAULT_RESET_MAX_AGE_SECONDS = 1800  # 30 minuti
 
+# endpoint verifica/attivazione token sicura
+ACTIVATION_TOKEN_SALT = "auth-lab-account-activation-v1"
+DEFAULT_ACTIVATION_MAX_AGE_SECONDS = 86400  # 24 ore
+
 
 def _get_serializer() -> URLSafeTimedSerializer:
     secret_key = current_app.config["SECRET_KEY"]
@@ -89,3 +93,41 @@ def send_password_reset_email(
     # alimenta sia il logger Flask sia caplog in pytest
     current_app.logger.info("[SIMULATED EMAIL]\n%s", body)
     return body
+
+def generate_activation_token(user: User) -> str:
+    """Genera un token firmato e temporaneo dedicato alla verifica/attivazione account."""
+    payload: dict[str, Any] = {
+        "uid": user.id,
+        "purpose": "verify-token",
+    }
+    serializer = URLSafeTimedSerializer(
+        secret_key=current_app.config["SECRET_KEY"],
+        salt=ACTIVATION_TOKEN_SALT,
+    )
+    return serializer.dumps(payload)
+
+
+def verify_activation_token(
+    token: str, max_age: int = DEFAULT_ACTIVATION_MAX_AGE_SECONDS
+) -> User | None:
+    """Verifica firma e scadenza del token di attivazione; restituisce User o None."""
+    if not token:
+        return None
+
+    serializer = URLSafeTimedSerializer(
+        secret_key=current_app.config["SECRET_KEY"],
+        salt=ACTIVATION_TOKEN_SALT,
+    )
+    try:
+        data = serializer.loads(token, max_age=max_age)
+    except (BadSignature, SignatureExpired):
+        return None
+
+    if not isinstance(data, dict) or data.get("purpose") != "verify-token":
+        return None
+
+    user_id = data.get("uid")
+    if not isinstance(user_id, int):
+        return None
+
+    return db.session.get(User, user_id)

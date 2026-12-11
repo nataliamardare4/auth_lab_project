@@ -177,3 +177,36 @@ def test_reset_password_validation_and_token_invalidation_after_use(tmp_path):
     res_reuse = client.get(url)
     # perché l'impronta della password non coincide più - > 400
     assert res_reuse.status_code == 400
+    
+def test_verify_activation_token_valid_invalid_and_expired(tmp_path, monkeypatch):
+    from app import password_reset
+
+    app = _make_app(tmp_path)
+    client = app.test_client()
+
+    # 1. Token non valido o alterato -> 400
+    res_invalid = client.get("/auth/verify-token/token-non-valido")
+    assert res_invalid.status_code == 400
+
+    # 2. Token valido -> 302 verso login con messaggio di conferma
+    with app.app_context():
+        user = db.session.scalar(db.select(User).where(User.email == "mario@example.com"))
+        valid_token = password_reset.generate_activation_token(user)
+
+    res_valid = client.get(f"/auth/verify-token/{valid_token}")
+    assert res_valid.status_code == 302
+    assert "/auth/login" in res_valid.headers.get("Location", "")
+
+    res_followed = client.get(f"/auth/verify-token/{valid_token}", follow_redirects=True)
+    assert res_followed.status_code == 200
+    assert "mario" in res_followed.get_data(as_text=True)
+
+    # 3. Token scaduto -> verify_activation_token restituisce None
+    with app.app_context():
+        user = db.session.scalar(db.select(User).where(User.email == "mario@example.com"))
+        expiring_token = password_reset.generate_activation_token(user)
+
+    real_time = time.time
+    monkeypatch.setattr("time.time", lambda: real_time() + 10)
+    with app.app_context():
+        assert password_reset.verify_activation_token(expiring_token, max_age=5) is None
