@@ -58,3 +58,15 @@ def verify_password_reset_token(
         return None
 
     return user
+
+# permette di testare l'intero flusso reale end-to-end 
+# (generazione link -> copia del token dal log -> apertura
+# /auth/reset-password/<token> -> cambio password) 
+# senza dipendere da un server SMTP esterno
+def send_password_reset_email(recipient_email: str, reset_url: str) -> None:
+    """Simula l'invio dell'email di recupero password tramite log applicativo."""
+    current_app.logger.info(
+        "[SIMULATED EMAIL] To: %s | Reset URL: %s",
+        recipient_email,
+        reset_url,
+    )

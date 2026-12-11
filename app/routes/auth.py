@@ -13,6 +13,11 @@ from app.security_utils import (
     login_rate_limiter,
 )
 
+from app.password_reset import (
+    generate_password_reset_token,
+    send_password_reset_email,
+    verify_password_reset_token,
+)
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
 
@@ -184,3 +189,83 @@ def logout():
     session.clear()
     flash("Disconnessione completata.", "info")
     return redirect(url_for("auth.login"))
+
+
+@auth_bp.route("/forgot-password", methods=["GET", "POST"])
+def forgot_password():
+    if request.method == "POST":
+        # legge e normalizza
+        email = (request.form.get("email") or "").strip().lower()
+        # Se vuota restituisce status 400
+        if not email:
+            flash("Inserisci un indirizzo email valido.", "danger")
+            return render_template("auth/forgot_password.html"), 400
+
+        # Cerca l'utente tramite User.email
+        user = db.session.scalar(
+            db.select(User).where(func.lower(User.email) == email)
+        )
+        # se esiste
+        if user is not None:
+            # genera il token
+            token = generate_password_reset_token(user)
+            # costruisce reset_url
+            reset_url = url_for("auth.reset_password", token=token, _external=True)
+            # chiama send_password_reset_email
+            send_password_reset_email(user.email, reset_url)
+
+        # email trovata o non trovata-> mostra lo stesso messaggio
+        flash(
+            "Se l'indirizzo email è associato a un account, riceverai le istruzioni per reimpostare la password.",
+            "info",
+        )
+        # reindirizza a auth.login
+        return redirect(url_for("auth.login"))
+
+    return render_template("auth/forgot_password.html")
+
+
+@auth_bp.route("/reset-password/<token>", methods=["GET", "POST"])
+def reset_password(token: str):
+    # Verifica il token
+    user = verify_password_reset_token(token)
+    # se e non valido, manomesso, scaduto o già usato dopo un cambio password
+    if user is None:
+        # mostra messaggio
+        flash("Il link di recupero password non è valido o è scaduto.", "danger")
+        # status 400 in caso di token non valido
+        return render_template("auth/reset_password.html", token=token, invalid_token=True), 400
+
+    if request.method == "POST":
+        new_password = request.form.get("password") or ""
+        confirm_password = request.form.get("confirm_password") or ""
+
+        if not new_password or not confirm_password:
+            flash("Compila entrambi i campi password.", "danger")
+            return render_template("auth/reset_password.html", token=token, invalid_token=False), 400
+        # valida la nuova password
+        password_errors = _validate_password_strength(new_password)
+        if password_errors:
+            # in caso di errore mostra flash
+            for err in password_errors:
+                flash(err, "danger")
+            return render_template("auth/reset_password.html", token=token, invalid_token=False), 400
+        # controlla la nuova password
+        if new_password != confirm_password:
+            # mostra flash
+            flash("Le due password non coincidono.", "danger")
+            # in caso di errore mostra restituisce status 400
+            return render_template("auth/reset_password.html", token=token, invalid_token=False), 400
+
+        # Se valida: aggiorna
+        user.password_hash = generate_password_hash(new_password)
+        # esegue
+        db.session.commit()
+        # pulisce l'eventuale sessione
+        session.clear()
+        # mostra messaggio di successo
+        flash("Password aggiornata con successo. Ora puoi accedere con la nuova password.", "success")
+        # reindirizza a auth.login
+        return redirect(url_for("auth.login"))
+
+    return render_template("auth/reset_password.html", token=token, invalid_token=False)
