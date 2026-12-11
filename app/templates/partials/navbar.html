@@ -5,7 +5,10 @@
   {# Aggiornamento navbar che mostri Login/Registrati quando l'utente #}
   {# non è autenticato, oppure il nome utente, il ruolo e il pulsante Logout quando è autenticato #}
   {% if g.current_user %}
-    <a href="{{ url_for('admin.dashboard') }}">Admin</a>
+    {# least privilege #}
+    {% if g.current_user.role and g.current_user.role.name == "admin" %}
+      <a href="{{ url_for('admin.dashboard') }}">Admin</a>
+    {% endif %}
     <span style="margin-left: auto;">Utente: <strong>{{ g.current_user.username }}</strong> ({{ g.current_user.role.name }})</span>
     <form method="post" action="{{ url_for('auth.logout') }}" style="display: inline; margin: 0;">
       {# Aggiunto il campo hidden csrf_token per rate limit #}
@@ -14,6 +17,6 @@
     </form>
   {% else %}
   <a href="{{ url_for('auth.login') }}">Login</a>
-  <a href="{{ url_for('admin.dashboard') }}">Registrati</a>
+  <a href="{{ url_for('auth.register') }}">Registrati</a>
   {% endif %}
 </nav>
