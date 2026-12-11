@@ -63,10 +63,28 @@ def verify_password_reset_token(
 # (generazione link -> copia del token dal log -> apertura
 # /auth/reset-password/<token> -> cambio password) 
 # senza dipendere da un server SMTP esterno
-def send_password_reset_email(recipient_email: str, reset_url: str) -> None:
+    
+def send_password_reset_email(
+    recipient_email: str,
+    reset_url: str,
+    username: str | None = None,
+    expires_minutes: int = 30,
+) -> str:
     """Simula l'invio dell'email di recupero password tramite log applicativo."""
-    current_app.logger.info(
-        "[SIMULATED EMAIL] To: %s | Reset URL: %s",
-        recipient_email,
-        reset_url,
+    greeting = f"Ciao {username}," if username else "Ciao,"
+    subject = "Auth Lab Project — Reimpostazione della password"
+    body = (
+        f"To: {recipient_email}\n"
+        f"Subject: {subject}\n\n"
+        f"{greeting}\n\n"
+        "Abbiamo ricevuto una richiesta di reimpostazione della password per il tuo account su Auth Lab Project.\n"
+        "Per impostare una nuova password, apri il seguente link (valido per "
+        f"{expires_minutes} minuti):\n"
+        f"{reset_url}\n\n"
+        "Se non hai richiesto tu questa operazione, puoi ignorare questa email: "
+        "la tua password attuale resterà invariata.\n\n"
+        "Cordiali saluti,\n"
+        "Team Auth Lab Project"
     )
+    current_app.logger.info("[SIMULATED EMAIL]\n%s", body)
+    return body
