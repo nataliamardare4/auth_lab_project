@@ -349,3 +349,20 @@ Remove-Item csrf_cookies.txt, login_page.html -ErrorAction SilentlyContinue
 - **`index.html`:** elenca le prenotazioni accessibili all'utente con collegamenti a dettaglio, modifica, creazione e form `POST` di eliminazione.
 - **`form.html`:** gestisce sia la creazione (`/bookings/new`) sia la modifica (`/bookings/<id>/edit`), ripopolando i valori inseriti in caso di errore di validazione.
 - **`detail.html`:** mostra i dettagli della singola prenotazione con pulsanti di modifica, eliminazione (`POST`) e ritorno all'elenco.
+
+### Verifica rotte, autenticazione, CSRF e primi test sul CRUD (`Booking`)
+
+#### 1. Rotte registrate e stato iniziale del database
+- **Rotte verificate:** `/auth/login`, `/auth/logout`, `/auth/register`, `/bookings/`, `/bookings/<int:booking_id>`, `/bookings/<int:booking_id>/delete`, `/bookings/<int:booking_id>/edit`, `/bookings/new`.
+- **Stato database:** ruoli `['user', 'admin']`, utenti di test `['testUtente', 'mario_test']`, prenotazioni iniziali `0`.
+
+#### 2. Protezione della rotta `/bookings/` per utenti non autenticati
+- Una richiesta `GET` a `http://127.0.0.1:5000/bookings/` senza sessione attiva ha restituito `HTTP/1.1 302 FOUND` con `Location: /auth/login?next=/bookings/`, flash message di avviso e cookie di sessione `HttpOnly; Path=/; SameSite=Lax`.
+- Un login valido su `/auth/login` ha restituito `HTTP/1.1 302 FOUND` verso `/` impostando il cookie di sessione firmato.
+
+#### 3. Controllo CSRF, errore `KeyError: 'status'` in `create()` e risoluzione directory Git
+- **Richiesta `POST` senza `csrf_token`:** restituisce `HTTP 400`, confermando il blocco preventivo delle mutazioni prive di token.
+- **Errore `500` (`KeyError: 'status'`) su `POST /bookings/new`:** durante la creazione di una prenotazione con `testUtente`, `create()` ha tentato di leggere `payload["status"]` senza che la chiave fosse presente in `payload`. La correzione consiste nell'includere `"status": status` in `payload` dopo la verifica su `ALLOWED_STATUSES`.
+- **`400 Bad Request - Token CSRF mancante o non valido.` nei test successivi:** in una nuova shell o senza inviare/mantenere lo stesso cookie di sessione associato al `csrf_token` generato tramite `GET`, il controllo CSRF ha bloccato la richiesta con `400`. Per testare `POST /bookings/new`, `/edit` e `/delete` occorre generare il token e salvare il cookie nella stessa sessione PowerShell (`-c` / `-b`).
+- **Percorso del repository Git (`fatal: not a git repository`):** il comando `git status` era stato eseguito nella cartella superiore `auth_lab_flask` anziché nella directory del progetto `auth_lab_flask\auth_lab_project`.
+
