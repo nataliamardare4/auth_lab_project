@@ -525,7 +525,9 @@ Remove-Item u1_cookies.txt, u2_cookies.txt, reg1.html, log1.html, reg2.html, log
   - Verificata la rotta `/auth/forgot-password` (`GET` e `POST`) controllando la risposta uniforme anti-enumerazione per email esistenti e non esistenti, nonché l'invocazione della simulazione email (`send_password_reset_email` tramite `monkeypatch`) solo in presenza di un account valido.
   - Verificata la rotta `/auth/reset-password/<token>` (`GET` e `POST`) per i casi di token non valido/alterato (`400`), token scaduto (`max_age`), password non coincidente o non conforme ai requisiti di robustezza (`400` con hash invariato), aggiornamento riuscito della password (`302` verso login e verifica tramite `check_password_hash`) e invalidazione del token dopo l'uso (`400` al riutilizzo).
 
-- **Perché:**
+```powershell
+python -m pytest tests\test_password_reset.py -v -s
+```
   - Consente di validare in modo automatico, isolato e ripetibile il comportamento funzionale e i requisiti di sicurezza del recupero password senza dover rieseguire manualmente le richieste HTTP ad ogni modifica né dipendere da un server SMTP esterno.
   - Garantisce che il database di sviluppo non venga alterato durante i test e che i casi limite (token manomessi, scaduti, riutilizzati o password deboli) restino coperti nel tempo.
 
@@ -537,8 +539,6 @@ Remove-Item u1_cookies.txt, u2_cookies.txt, reg1.html, log1.html, reg2.html, log
 
 
   ![Risultati esecuzione pytest](docs/images/pytest_password_reset.png)
-
-  * **Interpretazione dell'output di `pytest`:** Tutti e **3 i test ** (`collected 3 items`) sono terminati con esito **`PASSED` (100%)**:
   1. `test_forgot_password_uniform_response_and_email_simulation`: conferma la risposta uniforme su `/auth/forgot-password` e l'invio simulato dell'email solo per account esistenti.
   2. `test_reset_password_invalid_and_expired_token`: verifica il rifiuto (`400`) di token alterati o scaduti.
   3. `test_reset_password_validation_and_token_invalidation_after_use`: conferma la validazione della nuova password, l'aggiornamento dell'hash nel database e l'invalidazione immediata del token dopo il primo utilizzo.
@@ -549,3 +549,17 @@ Remove-Item u1_cookies.txt, u2_cookies.txt, reg1.html, log1.html, reg2.html, log
   - Allineati i commenti di test in `test_reset_password_invalid_and_expired_token` alla soglia effettivamente usata (`max_age=5` con simulazione temporale tramite `monkeypatch` su `time.time`) e ripuliti i controlli sul flusso di recupero password.
 
   - Evita di lasciare fixture o configurazioni di log (`caplog`) non verificate da asserzioni esplicite e assicura che la simulazione testuale dell'email di recupero/ripristino password sia coperta in modo automatico e leggibile nella suite di test.
+
+### Verifica da terminale della simulazione email, notifiche e token (`pytest -s` e `python run.py`)
+
+  - Verificata la visualizzazione nel terminale del contenuto completo dell'email fittizia di recupero password, del link con token firmato `/auth/reset-password/<token>`, della scadenza e del flusso di notifica/redirect tramite due metodi complementari: esecuzione automatizzata con `pytest -s` e avvio interattivo dell'applicazione con `python run.py` su database reale (con utente `mario@example.com`).
+  - Documentato il perché della doppia stampa osservata con `python run.py`: la presenza simultanea di `current_app.logger.info(...)` (con livello `INFO` attivo su logger/handler) e di `print(..., flush=True)` in `send_password_reset_email` fa comparire il blocco sia tramite il logger formattato (`INFO in password_reset: ...`) sia come stampa diretta su `stdout`.
+
+
+  - Permette di ispezionare in modo trasparente e immediato il testo ricevuto dall'utente nella simulazione email, verificare che il token venga generato solo per account esistenti e controllare il comportamento delle risposte/notifiche (`302` verso `/auth/login`, messaggio uniforme e `400` su token non validi, scaduti o riutilizzati).
+  - Chiarisce la differenza tra l'ambiente di test isolato (`pytest`, su SQLite temporaneo in `tmp_path`) e l'esecuzione live dell'app (`python run.py`, sul database del progetto).
+
+## Metodo 1 — con `pytest -s` (database temporaneo isolato)
+In modalità verbosa (-v) disabilitando la cattura dell'output (-s), così stdout e i log vengono mostrati in diretta nel terminale senza alterare il database reale.
+```powershell
+python -m pytest tests\test_password_reset.py -v -s
