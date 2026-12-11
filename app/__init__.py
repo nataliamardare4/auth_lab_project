@@ -1,3 +1,5 @@
+import logging
+
 from flask import Flask, render_template
 
 from config import Config
@@ -11,8 +13,6 @@ from app.routes.admin import admin_bp
 from app.auth_utils import get_current_user
 # collegamento CSRF e rate limit
 from app.security_utils import generate_csrf_token, validate_csrf_token
-
-
 
 def seed_roles() -> None:
     """Crea i ruoli base ('user' e 'admin') se non sono già presenti."""
@@ -35,6 +35,7 @@ def seed_roles() -> None:
 def create_app(config_class: type[Config] = Config) -> Flask:
     app = Flask(__name__)
     app.config.from_object(config_class)
+    app.logger.setLevel(logging.INFO)
 
     # inizializza db
     db.init_app(app)

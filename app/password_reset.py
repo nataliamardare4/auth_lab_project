@@ -86,5 +86,6 @@ def send_password_reset_email(
         "Cordiali saluti,\n"
         "Team Auth Lab Project"
     )
+    # alimenta sia il logger Flask sia caplog in pytest
     current_app.logger.info("[SIMULATED EMAIL]\n%s", body)
     return body
