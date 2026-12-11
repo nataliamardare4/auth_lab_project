@@ -334,35 +334,161 @@ Remove-Item csrf_cookies.txt, login_page.html -ErrorAction SilentlyContinue
 ```
   I tentativi falliti hanno restituito `HTTP 401` fino al superamento della soglia e `HTTP 429` al 6° tentativo (`Tentativo 6 -> HTTP 429`), con registrazione dei warning nei log applicativi.
 
-## CRUD delle prenotazioni (`Booking`), proprietà (*ownership*) e validazione
+## CRUD delle prenotazioni (`Booking`), proprietà (*ownership*), validazione e test end-to-end
 
-### Modello, rotte e controllo di proprietà (*ownership*)
-- **Risorsa collegata all'utente:** ogni prenotazione (`Booking`) è associata a un utente tramite `user_id` (`ForeignKey("users.id")`) con campi `title`, `booking_date`, `status`, `notes` e `created_at`.
-- **Lista (`GET /bookings/`):** richiede l'autenticazione (`@login_required`); l'utente `admin` visualizza tutte le prenotazioni, mentre un utente standard vede solo quelle con `Booking.user_id == g.current_user.id`.
-- **Operazioni su singola risorsa (`detail`, `edit`, `delete`):** recuperano il record (`db.get_or_404`) e verificano `_can_manage_booking(booking)` (proprietario oppure ruolo `admin`), restituendo `HTTP 403` (`abort(403)`) in caso di accesso non autorizzato. In creazione (`POST /bookings/new`), `user_id` viene impostato sempre lato server sull'utente autenticato.
+### 1. Architettura del modulo e controllo di proprietà (*ownership*)
+- **Modello e relazione (`app/models.py`):** la risorsa `Booking` è associata a `User` tramite `user_id` (`ForeignKey("users.id")`, indicizzato) e include `title` (`String(100)`, obbligatorio), `booking_date` (`String(20)`, obbligatorio), `status` (`String(20)`, default `"pending"`, obbligatorio), `notes` (`Text`, opzionale) e `created_at` (`DateTime(timezone=True)` in UTC).
+- **Autenticazione e visibilità (`GET /bookings/`):** tutte le rotte del blueprint `bookings` sono protette da `@login_required`. Nella vista elenco (`index`), un utente con ruolo `admin` visualizza tutte le prenotazioni, mentre un utente standard visualizza esclusivamente le proprie (`Booking.user_id == g.current_user.id`).
+- **Verifica di proprietà e ruoli (`_can_manage_booking`):** sulle operazioni riferite a una singola prenotazione (`detail`, `edit`, `delete`), il record viene recuperato con `db.get_or_404(Booking, booking_id)` e verificato tramite `_can_manage_booking(booking)` (vero solo se `booking.user_id == g.current_user.id` oppure ruolo `admin`). In caso di accesso non autorizzato la rotta invoca `abort(403)`, attivando l'handler dedicato (`app/templates/errors/403.html`).
+- **Assegnazione sicura dell'autore:** in creazione (`POST /bookings/new`), `user_id` viene sempre assegnato lato server a `g.current_user.id`, ignorando qualsiasi eventuale parametro esterno.
 
-### Validazione degli input lato server e sicurezza CSRF
-- **Controlli sui campi:** in creazione e modifica lato server vengono verificati `title` (obbligatorio, massimo 100 caratteri), `booking_date` (obbligatorio, data ISO valida `YYYY-MM-DD` non nel passato), `status` (ammessi solo `pending`, `confirmed`, `cancelled`) e `notes` (opzionale, massimo 1000 caratteri). In caso di errore, il form viene riproposto con messaggio `flash` e status `HTTP 400`.
-- **Protezione CSRF:** tutti i form `POST` (creazione, modifica ed eliminazione) includono `<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">` e vengono validati a monte tramite `validate_csrf_token()`.
+### 2. Validazione degli input lato server e protezione CSRF
+- **Validazione centralizzata (`_parse_and_validate_booking_form`):** prima di scrivere o aggiornare il database, i campi del form vengono normalizzati (`.strip()`) e controllati lato server:
+  - `title`: obbligatorio e lunghezza massima di `100` caratteri.
+  - `booking_date`: obbligatorio, lunghezza massima `20` caratteri, formato ISO `YYYY-MM-DD` valido (`date.fromisoformat`) e non antecedente alla data odierna (`date.today()`).
+  - `status`: ammesso unicamente all'interno dell'insieme controllato `ALLOWED_STATUSES = {"pending", "confirmed", "cancelled"}`.
+  - `notes`: opzionale, normalizzato a `None` se vuoto e limitato a `1000` caratteri.
+  - In presenza di errori di validazione, vengono emessi messaggi `flash` di categoria `"danger"`, il form viene riproposto mantenendo i dati inseriti e la risposta restituisce status `HTTP 400`.
+- **Protezione CSRF sulle mutazioni:** ogni form `POST` nei template (`index.html`, `form.html`, `detail.html`) include `<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">` e viene validato preventivamente a monte tramite `validate_csrf_token()` registrato su `@app.before_request`.
 
-### Template prenotazioni (`app/templates/bookings/`)
-- **`index.html`:** elenca le prenotazioni accessibili all'utente con collegamenti a dettaglio, modifica, creazione e form `POST` di eliminazione.
-- **`form.html`:** gestisce sia la creazione (`/bookings/new`) sia la modifica (`/bookings/<id>/edit`), ripopolando i valori inseriti in caso di errore di validazione.
-- **`detail.html`:** mostra i dettagli della singola prenotazione con pulsanti di modifica, eliminazione (`POST`) e ritorno all'elenco.
+### 3. Template Jinja2 (`app/templates/bookings/`)
+Tutti i template estendono `base.html` (riutilizzando `partials/navbar.html` e `partials/flash_messages.html`):
+- **`index.html`:** visualizza l'elenco delle prenotazioni accessibili all'utente, il link a `bookings.create` e, per ciascun record, i collegamenti a `bookings.detail`, `bookings.edit` e il form `POST` verso `bookings.delete` protetto da `csrf_token()`.
+- **`form.html`:** gestisce in modo unificato creazione (`bookings.create`) e modifica (`bookings.edit`), precompilando i campi con i valori inviati in caso di errore (`400`) o con i dati esistenti della prenotazione in modifica.
+- **`detail.html`:** espone i dettagli completi della prenotazione (`title`, `booking_date`, `status`, proprietario, `notes`) insieme alle azioni di modifica, eliminazione (`POST`) e ritorno all'elenco.
 
-### Verifica rotte, autenticazione, CSRF e primi test sul CRUD (`Booking`)
+### 4. Esecuzione dei test end-to-end via `curl.exe` su PowerShell
 
-#### 1. Rotte registrate e stato iniziale del database
-- **Rotte verificate:** `/auth/login`, `/auth/logout`, `/auth/register`, `/bookings/`, `/bookings/<int:booking_id>`, `/bookings/<int:booking_id>/delete`, `/bookings/<int:booking_id>/edit`, `/bookings/new`.
-- **Stato database:** ruoli `['user', 'admin']`, utenti di test `['testUtente', 'mario_test']`, prenotazioni iniziali `0`.
+#### Sequenza di verifica eseguita
+1. **Registrazione e autenticazione del proprietario (`utente_uno`):**
+   - `POST /auth/register` con token CSRF di sessione -> `HTTP 302`.
+   - `POST /auth/login` con cookie di sessione persistente (`u1_cookies.txt`) -> `HTTP 302`.
+2. **Validazione negativa e creazione (`POST /bookings/new`):**
+   - Tentativo con `booking_date` nel passato -> `HTTP 400` (`Data passata -> HTTP 400`).
+   - Tentativo con `title` vuoto -> `HTTP 400` (`Titolo vuoto -> HTTP 400`).
+   - Invio valido (`title`, data futura, `status=confirmed`, `notes`) -> `HTTP 302` (`Creazione valida -> HTTP 302`).
+3. **Lettura elenco, dettaglio e modifica (`GET` / `POST /bookings/2/edit`):**
+   - Individuazione della risorsa creata (`ID prenotazione trovata: 2`).
+   - `GET /bookings/2` -> `HTTP 200` (`Dettaglio /bookings/2 -> HTTP 200`).
+   - `POST /bookings/2/edit` con token CSRF aggiornato -> `HTTP 302` (`Modifica /bookings/2/edit -> HTTP 302`).
+4. **Verifica *ownership* con secondo utente (`utente_due`):**
+   - Registrazione e login di `utente_due` (`u2_cookies.txt`) -> `HTTP 302`.
+   - Richiesta `GET /bookings/2` -> `HTTP 403` (`Ownership GET /bookings/2 -> HTTP 403`).
+   - Richiesta `GET /bookings/2/edit` -> `HTTP 403` (`Ownership GET /bookings/2/edit -> HTTP 403`).
+5. **Eliminazione e verifica post-cancellazione (`POST /bookings/2/delete`):**
+   - Invio `POST /bookings/2/delete` con sessione di `utente_uno` e token CSRF -> `HTTP 302` (`Eliminazione /bookings/2/delete -> HTTP 302`).
+   - Successiva richiesta `GET /bookings/2` -> `HTTP 404` (`Verifica post-delete /bookings/2 -> HTTP 404`).
 
-#### 2. Protezione della rotta `/bookings/` per utenti non autenticati
-- Una richiesta `GET` a `http://127.0.0.1:5000/bookings/` senza sessione attiva ha restituito `HTTP/1.1 302 FOUND` con `Location: /auth/login?next=/bookings/`, flash message di avviso e cookie di sessione `HttpOnly; Path=/; SameSite=Lax`.
-- Un login valido su `/auth/login` ha restituito `HTTP/1.1 302 FOUND` verso `/` impostando il cookie di sessione firmato.
+#### Riepilogo dei risultati
 
-#### 3. Controllo CSRF, errore `KeyError: 'status'` in `create()` e risoluzione directory Git
-- **Richiesta `POST` senza `csrf_token`:** restituisce `HTTP 400`, confermando il blocco preventivo delle mutazioni prive di token.
-- **Errore `500` (`KeyError: 'status'`) su `POST /bookings/new`:** durante la creazione di una prenotazione con `testUtente`, `create()` ha tentato di leggere `payload["status"]` senza che la chiave fosse presente in `payload`. La correzione consiste nell'includere `"status": status` in `payload` dopo la verifica su `ALLOWED_STATUSES`.
-- **`400 Bad Request - Token CSRF mancante o non valido.` nei test successivi:** in una nuova shell o senza inviare/mantenere lo stesso cookie di sessione associato al `csrf_token` generato tramite `GET`, il controllo CSRF ha bloccato la richiesta con `400`. Per testare `POST /bookings/new`, `/edit` e `/delete` occorre generare il token e salvare il cookie nella stessa sessione PowerShell (`-c` / `-b`).
-- **Percorso del repository Git (`fatal: not a git repository`):** il comando `git status` era stato eseguito nella cartella superiore `auth_lab_flask` anziché nella directory del progetto `auth_lab_flask\auth_lab_project`.
+| Fase di verifica | Endpoint / Azione | Esito osservato | Esito atteso |
+| :--- | :--- | :--- | :--- |
+| Registrazione e login `utente_uno` | `POST /auth/register`, `POST /auth/login` | `HTTP 302` | `HTTP 302` |
+| Validazione data passata | `POST /bookings/new` (`booking_date` passato) | `HTTP 400` | `HTTP 400` |
+| Validazione titolo vuoto | `POST /bookings/new` (`title` vuoto) | `HTTP 400` | `HTTP 400` |
+| Creazione prenotazione | `POST /bookings/new` (dati validi) | `HTTP 302` | `HTTP 302` |
+| Dettaglio e modifica | `GET /bookings/2`, `POST /bookings/2/edit` | `HTTP 200` / `HTTP 302` | `HTTP 200` / `HTTP 302` |
+| Controllo *ownership* (`utente_due`) | `GET /bookings/2`, `GET /bookings/2/edit` | `HTTP 403` | `HTTP 403` |
+| Eliminazione e verifica finale | `POST /bookings/2/delete`, `GET /bookings/2` | `HTTP 302` / `HTTP 404` | `HTTP 302` / `HTTP 404` |
+
+#### Comandi di test riproducibili su PowerShell (`curl.exe`)
+
+> **Prerequisito:** server Flask avviato in locale su `http://127.0.0.1:5000` e comandi eseguiti nella root del progetto (`auth_lab_project`) mantenendo lo stesso file cookie (`-c` / `-b`) per ciascuna sessione utente.
+
+```powershell
+$baseUrl = "[http://127.0.0.1:5000](http://127.0.0.1:5000)"
+$tomorrow = (Get-Date).AddDays(1).ToString("yyyy-MM-dd")
+$yesterday = (Get-Date).AddDays(-1).ToString("yyyy-MM-dd")
+
+# 1. Registrazione e login di utente_uno (proprietario)
+curl.exe -s -c u1_cookies.txt "$baseUrl/auth/register" -o reg1.html
+$csrfReg1 = ([regex]::Match((Get-Content reg1.html -Raw), 'name="csrf_token"\s+value="([^"]+)"')).Groups[1].Value
+
+curl.exe -s -o NUL -w "Registrazione utente_uno -> HTTP %{http_code}`n" `
+  -b u1_cookies.txt -c u1_cookies.txt -X POST `
+  -d "csrf_token=$csrfReg1&username=utente_uno&email=utente_uno@test.it&password=TestPass123!" `
+  "$baseUrl/auth/register"
+
+curl.exe -s -b u1_cookies.txt -c u1_cookies.txt "$baseUrl/auth/login" -o log1.html
+$csrfLog1 = ([regex]::Match((Get-Content log1.html -Raw), 'name="csrf_token"\s+value="([^"]+)"')).Groups[1].Value
+
+curl.exe -s -o NUL -w "Login utente_uno -> HTTP %{http_code}`n" `
+  -b u1_cookies.txt -c u1_cookies.txt -X POST `
+  -d "csrf_token=$csrfLog1&identifier=utente_uno&password=TestPass123!" `
+  "$baseUrl/auth/login"
+
+# 2. Validazione negativa (400) e creazione prenotazione valida (302)
+curl.exe -s -b u1_cookies.txt -c u1_cookies.txt "$baseUrl/bookings/new" -o new_b.html
+$csrfNew = ([regex]::Match((Get-Content new_b.html -Raw), 'name="csrf_token"\s+value="([^"]+)"')).Groups[1].Value
+
+curl.exe -s -o NUL -w "Data passata -> HTTP %{http_code}`n" `
+  -b u1_cookies.txt -c u1_cookies.txt -X POST `
+  -d "csrf_token=$csrfNew&title=Test+Passato&booking_date=$yesterday&status=pending&notes=Errore" `
+  "$baseUrl/bookings/new"
+
+curl.exe -s -o NUL -w "Titolo vuoto -> HTTP %{http_code}`n" `
+  -b u1_cookies.txt -c u1_cookies.txt -X POST `
+  -d "csrf_token=$csrfNew&title=&booking_date=$tomorrow&status=pending&notes=Errore" `
+  "$baseUrl/bookings/new"
+
+curl.exe -s -o NUL -w "Creazione valida -> HTTP %{http_code}`n" `
+  -b u1_cookies.txt -c u1_cookies.txt -X POST `
+  -d "csrf_token=$csrfNew&title=Prenotazione+Utente+Uno&booking_date=$tomorrow&status=confirmed&notes=Nota+CLI" `
+  "$baseUrl/bookings/new"
+
+# 3. Lettura elenco/dettaglio (200) e modifica (302)
+curl.exe -s -b u1_cookies.txt -c u1_cookies.txt "$baseUrl/bookings/" -o list_b.html
+$bookingId = ([regex]::Match((Get-Content list_b.html -Raw), 'href="/bookings/(\d+)"')).Groups[1].Value
+
+curl.exe -s -o NUL -w "Dettaglio /bookings/$bookingId -> HTTP %{http_code}`n" `
+  -b u1_cookies.txt -c u1_cookies.txt "$baseUrl/bookings/$bookingId"
+
+curl.exe -s -b u1_cookies.txt -c u1_cookies.txt "$baseUrl/bookings/$bookingId/edit" -o edit_b.html
+$csrfEdit = ([regex]::Match((Get-Content edit_b.html -Raw), 'name="csrf_token"\s+value="([^"]+)"')).Groups[1].Value
+
+curl.exe -s -o NUL -w "Modifica /bookings/$bookingId/edit -> HTTP %{http_code}`n" `
+  -b u1_cookies.txt -c u1_cookies.txt -X POST `
+  -d "csrf_token=$csrfEdit&title=Prenotazione+Modificata+CLI&booking_date=$tomorrow&status=pending&notes=Aggiornata" `
+  "$baseUrl/bookings/$bookingId/edit"
+
+# 4. Controllo ownership (403) con secondo utente autenticato (utente_due)
+curl.exe -s -c u2_cookies.txt "$baseUrl/auth/register" -o reg2.html
+$csrfReg2 = ([regex]::Match((Get-Content reg2.html -Raw), 'name="csrf_token"\s+value="([^"]+)"')).Groups[1].Value
+
+curl.exe -s -o NUL -b u2_cookies.txt -c u2_cookies.txt -X POST `
+  -d "csrf_token=$csrfReg2&username=utente_due&email=utente_due@test.it&password=TestPass123!" `
+  "$baseUrl/auth/register"
+
+curl.exe -s -b u2_cookies.txt -c u2_cookies.txt "$baseUrl/auth/login" -o log2.html
+$csrfLog2 = ([regex]::Match((Get-Content log2.html -Raw), 'name="csrf_token"\s+value="([^"]+)"')).Groups[1].Value
+
+curl.exe -s -o NUL -b u2_cookies.txt -c u2_cookies.txt -X POST `
+  -d "csrf_token=$csrfLog2&identifier=utente_due&password=TestPass123!" `
+  "$baseUrl/auth/login"
+
+curl.exe -s -o NUL -w "Ownership GET /bookings/$bookingId -> HTTP %{http_code}`n" `
+  -b u2_cookies.txt -c u2_cookies.txt "$baseUrl/bookings/$bookingId"
+
+curl.exe -s -o NUL -w "Ownership GET /bookings/$bookingId/edit -> HTTP %{http_code}`n" `
+  -b u2_cookies.txt -c u2_cookies.txt "$baseUrl/bookings/$bookingId/edit"
+
+# 5. Eliminazione (302) da parte del proprietario e verifica post-delete (404)
+curl.exe -s -b u1_cookies.txt -c u1_cookies.txt "$baseUrl/bookings/$bookingId" -o del_b.html
+$csrfDel = ([regex]::Match((Get-Content del_b.html -Raw), 'name="csrf_token"\s+value="([^"]+)"')).Groups[1].Value
+
+curl.exe -s -o NUL -w "Eliminazione /bookings/$bookingId/delete -> HTTP %{http_code}`n" `
+  -b u1_cookies.txt -c u1_cookies.txt -X POST `
+  -d "csrf_token=$csrfDel" `
+  "$baseUrl/bookings/$bookingId/delete"
+
+curl.exe -s -o NUL -w "Verifica post-delete /bookings/$bookingId -> HTTP %{http_code}`n" `
+  -b u1_cookies.txt -c u1_cookies.txt "$baseUrl/bookings/$bookingId"
+
+# 6. Pulizia file temporanei di test
+Remove-Item u1_cookies.txt, u2_cookies.txt, reg1.html, log1.html, reg2.html, log2.html, new_b.html, list_b.html, edit_b.html, del_b.html -ErrorAction SilentlyContinue
+
+
+### 5. Conclusioni
+- L'intero ciclo **CRUD** su `Booking` funziona in modo coerente con i requisiti di sicurezza e integrità dei dati: ogni operazione su singolo record è subordinata a sessione autenticata, controllo di proprietà (`403` su risorse altrui), validazione rigorosa lato server (`400` su input non validi, nessun `500` applicativo) e verifica CSRF su tutte le richieste `POST`.
+- L'uso di cookie di sessione persistenti (`-c` / `-b`) e l'estrazione dinamica del `csrf_token` per ciascun form garantiscono la coerenza crittografica tra sessione e token durante i test automatizzati da riga di comando.
 
