@@ -517,3 +517,21 @@ Remove-Item u1_cookies.txt, u2_cookies.txt, reg1.html, log1.html, reg2.html, log
 - consente di testare l'intero ciclo di recupero password in locale senza un server SMTP reale, mantenendo una risposta uniforme in richiesta reset (per non rivelare l'esistenza di un account), verificando validità e scadenza del token e invalidandolo automaticamente dopo l'aggiornamento dell'hash password.
 
 - **Aggiornamento pagina di login (`app/templates/auth/login.html`):** aggiunto il collegamento a `url_for('auth.forgot_password')` nella vista di login così l'utente può avviare il recupero password direttamente dall'interfaccia senza dover digitare l'URL manualmente.
+
+### Suite di test automatizzati con `pytest` per il flusso di recupero password (`tests/test_password_reset.py`)
+
+- **Impostazioni:**
+  - Configurato `pytest` (`pytest-9.2.0`) nell'ambiente virtuale `venv` del progetto (`auth_lab_project`) e creata la suite di test in `tests/test_password_reset.py` con database SQLite temporaneo isolato tramite `tmp_path` e `test_client()` di Flask.
+  - Verificata la rotta `/auth/forgot-password` (`GET` e `POST`) controllando la risposta uniforme anti-enumerazione per email esistenti e non esistenti, nonché l'invocazione della simulazione email (`send_password_reset_email` tramite `monkeypatch`) solo in presenza di un account valido.
+  - Verificata la rotta `/auth/reset-password/<token>` (`GET` e `POST`) per i casi di token non valido/alterato (`400`), token scaduto (`max_age`), password non coincidente o non conforme ai requisiti di robustezza (`400` con hash invariato), aggiornamento riuscito della password (`302` verso login e verifica tramite `check_password_hash`) e invalidazione del token dopo l'uso (`400` al riutilizzo).
+
+- **Perché:**
+  - Consente di validare in modo automatico, isolato e ripetibile il comportamento funzionale e i requisiti di sicurezza del recupero password senza dover rieseguire manualmente le richieste HTTP ad ogni modifica né dipendere da un server SMTP esterno.
+  - Garantisce che il database di sviluppo non venga alterato durante i test e che i casi limite (token manomessi, scaduti, riutilizzati o password deboli) restino coperti nel tempo.
+
+- **Criticità riscontrate durante l'impostazione e l'esecuzione, cause e soluzioni:**
+  - **`pytest` non trovato / `No module named pytest`:** al primo avvio `pytest` non era ancora installato nel `venv` attivo; risolto installandolo nell'ambiente virtuale (`python -m pip install pytest`) e avviando la suite con `python -m pytest tests\test_password_reset.py -v` per includere correttamente il percorso del progetto.
+  - **Scadenza del token non deterministica con `time.sleep(1.1)` e `max_age=1`:** poiché `itsdangerous.timed` gestisce i timestamp a secondi interi, un breve `sleep` poteva risultare non ancora scaduto rispetto a `max_age=1`; risolto simulando l'avanzamento temporale tramite `monkeypatch`.
+  - **`AttributeError: 'function' object has no attribute 'time'`:** sostituendo `itsdangerous.timed.time` con una funzione `lambda`, la chiamata interna `time.time()` del modulo `itsdangerous` ha tentato di accedere a `.time` su una funzione; risolto salvando il riferimento originale (`real_time = time.time`) e applicando `monkeypatch.setattr("time.time", lambda: real_time() + 10)`.
+
+  
