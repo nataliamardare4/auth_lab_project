@@ -505,3 +505,7 @@ Remove-Item u1_cookies.txt, u2_cookies.txt, reg1.html, log1.html, reg2.html, log
 #### Conferma password in registrazione (`app/routes/auth.py`, `app/templates/auth/register.html`)
 - aggiunto il campo `confirm_password` ("Ripeti password") nel form di registrazione e controllato lato server in `POST /auth/register` che sia compilato e identico a `password` (restituendo `HTTP 400` con messaggio `flash` `"danger"` in caso contrario).
 - riduce il rischio che l'utente completi la registrazione con un refuso nella password senza accorgersene, mantenendo la verifica definitiva e sicura lato server anche se la validazione HTML viene aggirata.
+
+### Correzione link registrazione e visibilità voce `Admin` nella navbar (`app/templates/partials/navbar.html`)
+- corretto il link `Registrati` per utenti non autenticati affinché punti a `url_for('auth.register')` anziché a `url_for('admin.dashboard')`, e condizionata la visualizzazione del link `Admin` ai soli utenti autenticati con ruolo `admin`.
+- il link errato reindirizzava a `/auth/login?next=/admin/dashboard` quando si cliccava su `Registrati`, mentre mostrare `Admin` agli utenti standard esponeva un collegamento riservato nell'interfaccia pur restando protetto lato server da `@role_required("admin")`. La separazione dei ruoli in registrazione mantiene invariato l'assegnazione automatica del ruolo `user` secondo il principio del minimo privilegio.
