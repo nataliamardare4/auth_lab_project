@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard Amministratore - Auth Lab Project{% endblock %}
+
+{% block content %}
+  <h1>Dashboard Amministratore</h1>
+
+  <p>
+    <strong>Totale utenti:</strong> {{ total_users }} |
+    <strong>Totale prenotazioni:</strong> {{ total_bookings }}
+  </p>
+
+  <h2>Utenti registrati</h2>
+  {% if users %}
+    <table border="1" cellpadding="6" cellspacing="0">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Username</th>
+          <th>Email</th>
+          <th>Ruolo</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in users %}
+          <tr>
+            <td>{{ u.id }}</td>
+            <td>{{ u.username }}</td>
+            <td>{{ u.email }}</td>
+            <td>{{ u.role.name if u.role else u.role_id }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p>Nessun utente presente.</p>
+  {% endif %}
+
+  <h2 style="margin-top: 1.5rem;">Tutte le prenotazioni</h2>
+  {% if bookings %}
+    <table border="1" cellpadding="6" cellspacing="0">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Titolo</th>
+          <th>Data</th>
+          <th>Stato</th>
+          <th>Utente</th>
+          <th>Note</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for b in bookings %}
+          <tr>
+            <td>{{ b.id }}</td>
+            <td><a href="{{ url_for('bookings.detail', booking_id=b.id) }}">{{ b.title }}</a></td>
+            <td>{{ b.booking_date }}</td>
+            <td>{{ b.status }}</td>
+            <td>{{ b.user.username if b.user else b.user_id }}</td>
+            <td>{{ b.notes or "-" }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p>Nessuna prenotazione presente.</p>
+  {% endif %}
+{% endblock %}
