@@ -4,11 +4,11 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from app import create_app
 from app.extensions import db
 from app.models import Role, User
-from app.password_reset import generate_password_reset_token
+from app.password_reset import generate_password_reset_token, send_password_reset_email
 
 # test pytest per il flusso di reset password
 def _make_app(tmp_path):
-    # database SQLite temporaneo
+    # database SQLite temporaneo isolato per ogni test
     db_path = tmp_path / "test_reset.sqlite"
     app = create_app()
     app.config.update(
@@ -46,7 +46,7 @@ def _extract_csrf_token(client, url):
     return html[start:end]
 
 
-def test_forgot_password_uniform_response_and_email_simulation(tmp_path, monkeypatch):
+def test_forgot_password_uniform_response_and_email_simulation(tmp_path, monkeypatch, caplog):
     app = _make_app(tmp_path)
     sent_emails = []
 
@@ -55,10 +55,10 @@ def test_forgot_password_uniform_response_and_email_simulation(tmp_path, monkeyp
 
     monkeypatch.setattr("app.routes.auth.send_password_reset_email", fake_send_email)
 
-    client = app.test_client()
-    # con email esistente 
+    client = app.test_client() 
     assert client.get("/auth/forgot-password").status_code == 200
-    # vs inesistente
+   
+    # Email esistente -> genera link e invia email simulata
     csrf = _extract_csrf_token(client, "/auth/forgot-password")
     data_existing = {"email": "mario@example.com"}
     if csrf:
@@ -70,6 +70,7 @@ def test_forgot_password_uniform_response_and_email_simulation(tmp_path, monkeyp
     assert sent_emails[0][0] == "mario@example.com"
     assert "/auth/reset-password/" in sent_emails[0][1]
 
+    # Email inesistente -> risposta uniforme senza invio email
     csrf2 = _extract_csrf_token(client, "/auth/forgot-password")
     data_missing = {"email": "inesistente@example.com"}
     if csrf2:
@@ -79,6 +80,18 @@ def test_forgot_password_uniform_response_and_email_simulation(tmp_path, monkeyp
     assert res_missing.status_code == 200
     assert len(sent_emails) == 1
     assert "riceverai le istruzioni" in res_missing.get_data(as_text=True)
+    
+    # Verifica contenuto del testo dell'email simulata tramite logger reale
+    caplog.set_level("INFO")
+    with app.app_context():
+        send_password_reset_email(
+            "mario@example.com",
+            "http://127.0.0.1:5000/auth/reset-password/test-token",
+            username="mario",
+        )
+    assert "[SIMULATED EMAIL]" in caplog.text
+    assert "mario@example.com" in caplog.text
+    assert "/auth/reset-password/test-token" in caplog.text
 
 
 def test_reset_password_invalid_and_expired_token(tmp_path, monkeypatch):
@@ -92,7 +105,7 @@ def test_reset_password_invalid_and_expired_token(tmp_path, monkeypatch):
     with app.app_context():
         user = db.session.scalar(db.select(User).where(User.email == "mario@example.com"))
         token = generate_password_reset_token(user)
-
+    # Simula avanzamento temporale (+10s) con max_age=5s -> token scaduto
     real_time = time.time
     monkeypatch.setattr("time.time", lambda: real_time() + 10)
     with app.app_context():
