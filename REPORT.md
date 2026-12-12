@@ -601,6 +601,8 @@ python run.py
 - In `get_acctive_role(user)` verifichiamo **lato server** che `session["active_role"]` sia ancora tra i ruoli reali dell'utente nel DB; se non lo è lo riallineiamo a un ruolo valido.
 - `role_required(*allowed_roles)` controlla il **ruolo attivo** dell'utente (e restituisce **403** se non rientra tra `allowed_roles`)
 
+*Aggiornamento di app/routes/auth.py*
+- Aggiungiamo **POST /auth/switch-role** con CSRF attivo: riceve `role` dal form, controlla che esista e sia assegnato all'utente corrente, aggiorna `session["active_role"]`
 
 
 
