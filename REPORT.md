@@ -599,6 +599,8 @@ python run.py
 *Aggiornamento di app/auth_utils.py*
 - Al `login`, impostiamo `session["active_role"]` scegliendo il ruolo attivo. 
 - In `get_acctive_role(user)` verifichiamo **lato server** che `session["active_role"]` sia ancora tra i ruoli reali dell'utente nel DB; se non lo è lo riallineiamo a un ruolo valido.
+- `role_required(*allowed_roles)` controlla il **ruolo attivo** dell'utente (e restituisce **403** se non rientra tra `allowed_roles`)
+
 
 
 
