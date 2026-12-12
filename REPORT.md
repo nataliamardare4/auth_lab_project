@@ -572,8 +572,19 @@ python -m pytest tests\test_password_reset.py -v -s
 1. Avvia l'applicazione in modalità debug (con ricaricamento automatico alle modifiche e livello di log `INFO` attivo su `app.logger`):
 
 ```powershell
-cd C:\Users\User\Documents\2026_Corso_Program_Python\Laboratore_2026\auth_lab_flask\auth_lab_project
 $env:FLASK_DEBUG="1"
 python run.py
 ```
 ![Risultati reset password](docs/images/test_link_scaduto.png)
+
+
+### Endpoint di verifica token (`/auth/verify-token/<string:activation_token>`)
+  - Introdotto un endpoint `GET` dedicato alla validazione esplicita di un token firmato ricevuto nell'URL, separando l'operazione di verifica/attivazione da quella di reimpostazione password.
+  - Utilizzato un `salt` applicativo dedicato (`auth-lab-account-activation-v1`) rispetto al reset password (`auth-lab-password-reset-v1`) e una scadenza temporale (`max_age`), impedendo qualsiasi riutilizzo incrociato dei token tra contesti diversi e garantendo risposte uniformi (`400`) in caso di token alterati, malformati o scaduti.
+
+  - `app/password_reset.py`: implementate `generate_activation_token(user)` e `verify_activation_token(token, max_age)` tramite `URLSafeTimedSerializer`, con validazione della firma, del `purpose` nel payload e dell'esistenza dell'utente a database.
+  - `app/routes/auth.py`: aggiunta la rotta `GET /auth/verify-token/<string:activation_token>` (`verify_token`), che restituisce `400` con messaggio uniforme su token non valido/scaduto oppure reindirizza (`302`) a `/auth/login` con notifica `flash` di conferma.
+  - `tests/test_password_reset.py`: aggiunto `test_verify_activation_token_valid_invalid_and_expired` per verificare token errati (`400`), validi (`302` -> `200`) e scaduti (`None` su `max_age` superato).
+
+- **Conclusioni:**
+  - L'endpoint completa la gestione sicura dei token firmati lato server e supera i test automatizzati `pytest` senza dipendenze esterne.
