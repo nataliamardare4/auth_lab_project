@@ -1,5 +1,5 @@
 from urllib.parse import urlparse
-from flask import Blueprint, flash, redirect, render_template, request, session, url_for, current_app
+from flask import Blueprint, g, flash, redirect, render_template, request, session, url_for, current_app
 from sqlalchemy import func
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -18,6 +18,12 @@ from app.password_reset import (
     send_password_reset_email,
     verify_password_reset_token,
     verify_activation_token,
+)
+
+# aggiornamento User-Rolel
+from app.routes.auth import(
+    get_active_role,
+    login_requred,
 )
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
@@ -168,9 +174,14 @@ def login():
         
         session.clear()
         
+        # aggiornamneto Rule-User
+        assigned_roles = user.role_names()
+        default_active = "user" if "user" in assigned_roles else (assigned_roles[0])
         # Al login salviamo in session solo i dati minimi necessari:
         session["user_id"] = user.id
-        session["role"] = user.role.name if user.role else "user"
+        # update User-Role
+        session["role"] = default_active
+        session["active_role"] = default_active
         # chiamiamo session.clear() al logout, riga 103
         
         flash(f"Accesso effettuato. Benvenuto, {user.username}.", "success")
@@ -281,3 +292,29 @@ def verify_token(activation_token: str):
 
     flash(f"Token verificato correttamente per l'account {user.username}.", "success")
     return redirect(url_for("auth.login"))
+
+# aggiunto endpoint per cambiare ruolo senza logout
+@auth_bp.post("/switch-role")
+@login_requred
+def switch_role():
+    """Cambia il ruolo attivo in sessione senza effettuare logout"""
+    # con controllo CSRF già attivo
+    user = g.current_user
+    # riceve role dal form
+    target_role = (request.form.get("role") or "").strip().lower()
+    assigned_roles = user.role_names()
+    # controlla che esista e sia assegnato all'utente corrente
+    if not target_role or target_role not in assigned_roles:
+        current_app.logger.info(
+            "Utente %s ha cambiato ruolo attivo in '%s' senza logout",
+            user.username,
+            target_role,
+        )
+        flash(f"Ruolo attivo impostato su: {target_role}.", "success")
+        
+        next_url = request.form.get("next") or request.args.get("next")
+        if _is_safe_next_url(next_url):
+            return redirect(next_url)
+        if target_role == "admin":
+            return redirect(url_for("admin.dashboard"))
+        return redirect(url_for("main.index"))
