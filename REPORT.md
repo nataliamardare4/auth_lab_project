@@ -588,3 +588,12 @@ python run.py
 
 - **Conclusioni:**
   - L'endpoint completa la gestione sicura dei token firmati lato server e supera i test automatizzati `pytest` senza dipendenze esterne.
+
+## Cambiamo il ruolo senza logout: Modello User <-> Role 
+ - Premisa: Un utente come mario (se ha sia `user` sia `admin`) può passare da un ruolo attivo all'altro nella sessione corrente senza fare `logout` e `login`.
+
+*Aggiornamento (app/models.py)*
+- Introduciamo una tabella di associazione `user_roles` (`db.Table`) e la relazione `roles`: `Mapped[list["Role"]]` su `User` (`secondary=user_roles`).
+- Manteniamo anche il campo `role_id` esistente durante la transizione per non rompere codice o `seed` che già lo leggono, sincronizzandolo con `roles` e aggiungendo un helper `user.has_role(role_name)` e `user.role_names()`.
+
+
