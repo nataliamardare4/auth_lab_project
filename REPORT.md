@@ -592,8 +592,13 @@ python run.py
 ## Cambiamo il ruolo senza logout: Modello User <-> Role 
  - Premisa: Un utente come mario (se ha sia `user` sia `admin`) può passare da un ruolo attivo all'altro nella sessione corrente senza fare `logout` e `login`.
 
-*Aggiornamento (app/models.py)*
+*Aggiornamento di app/models.py*
 - Introduciamo una tabella di associazione `user_roles` (`db.Table`) e la relazione `roles`: `Mapped[list["Role"]]` su `User` (`secondary=user_roles`).
-- Manteniamo anche il campo `role_id` esistente durante la transizione per non rompere codice o `seed` che già lo leggono, sincronizzandolo con `roles` e aggiungendo un helper `user.has_role(role_name)` e `user.role_names()`.
+- Manteniamo anche il campo `role_id` esistente durante la transizione per non rompere codice o `seed` che già lo leggono, sincronizzandolo con `roles` e aggiungendo un helper `user.has_role(role_name)` e `user.role_names()`
+
+*Aggiornamento di app/auth_utils.py*
+- Al `login`, impostiamo `session["active_role"]` scegliendo il ruolo attivo. 
+- In `get_acctive_role(user)` verifichiamo **lato server** che `session["active_role"]` sia ancora tra i ruoli reali dell'utente nel DB; se non lo è lo riallineiamo a un ruolo valido.
+
 
 
