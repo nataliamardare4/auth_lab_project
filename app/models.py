@@ -1,10 +1,17 @@
 from datetime import datetime, timezone
 from typing import Optional
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text, Table
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.extensions import db
 
+# aggiunto Table e user_roles per passare User <-> Role
+user_roles = Table(
+    "user_roles",
+    db.metadata,
+    Column("user_id", ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
+    Column("role_id", ForeignKey("roles.id", ondelete="CASCADE"), primary_key=True),
+)
 
 class Role(db.Model):
     __tablename__ = "roles"
@@ -14,7 +21,12 @@ class Role(db.Model):
     description: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
 
     users: Mapped[list["User"]] = relationship(back_populates="role")
-
+    # aggiunto User con la relazione roles 
+    members: Mapped[list["User"]] = relationship(
+        secondary=user_roles,
+        back_populates="roles",
+    )
+    
     def __repr__(self) -> str:
         return f"<Role {self.name}>"
 
@@ -34,11 +46,31 @@ class User(db.Model):
     )
 
     role: Mapped["Role"] = relationship(back_populates="users")
+    # agiunta Role con la relazione roles [User-Role]
+    roles: Mapped[list["Role"]] = relationship(
+        secondary=user_roles,
+        back_populates="members"
+    )
     bookings: Mapped[list["Booking"]] = relationship(
         back_populates="user",
         cascade="all, delete-orphan",
     )
 
+    # agiunto gli helper role_names() e has_role()
+    
+    def role_names(self) -> list[str]:
+        '''Restituisce l'elenco univoco dei nomi ruolo assegnati all'utente'''
+        names: list[str] = []
+        for r in self.roles:
+            if r.name not in names:
+                names.append(r.name)
+        if self.role is not None and self.role.name not in names:
+            names.append(self.role.name)
+        return names
+    # x [User-Role]
+    def has_role(self, role_name: str) -> bool:
+        return role_name in self.role_names()
+    
     def __repr__(self) -> str:
         return f"<User {self.username}>"
 
