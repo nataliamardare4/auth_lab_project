@@ -10,7 +10,11 @@ from flask import (
     url_for,
 )
 # per applicare il decoratore autentificazione
-from app.auth_utils import login_required
+from app.auth_utils import (
+    login_required,
+    # updated_is_admin() x Role-User
+    get_active_role,
+)
 
 # sviluppo CRUD
 from app.extensions import db
@@ -178,3 +182,10 @@ def delete(booking_id: int):
     db.session.commit()
     flash("Prenotazione eliminata.", "success")
     return redirect(url_for("bookings.index"))
+
+# updated _is_admnin() per allineamento permessi Role-User
+def _is_admin() -> bool:
+    user = getattr(g, "current_user", None)
+    if user is None:
+        return False
+    return get_active_role(user) == "admin" and user.has_role("admin")
