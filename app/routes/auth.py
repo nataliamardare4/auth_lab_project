@@ -1,5 +1,5 @@
 from urllib.parse import urlparse
-from flask import Blueprint, g, flash, redirect, render_template, request, session, url_for, current_app
+from flask import Blueprint, abort, g, flash, redirect, render_template, request, session, url_for, current_app
 from sqlalchemy import func
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -20,11 +20,8 @@ from app.password_reset import (
     verify_activation_token,
 )
 
-# aggiornamento User-Rolel
-from app.routes.auth import(
-    get_active_role,
-    login_requred,
-)
+# aggiornamento User-Role
+from app.auth_utils import get_active_role, login_required
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
 
@@ -293,28 +290,36 @@ def verify_token(activation_token: str):
     flash(f"Token verificato correttamente per l'account {user.username}.", "success")
     return redirect(url_for("auth.login"))
 
-# aggiunto endpoint per cambiare ruolo senza logout
 @auth_bp.post("/switch-role")
-@login_requred
+@login_required
 def switch_role():
-    """Cambia il ruolo attivo in sessione senza effettuare logout"""
-    # con controllo CSRF già attivo
+    """Cambia il ruolo attivo in sessione senza effettuare logout."""
     user = g.current_user
-    # riceve role dal form
     target_role = (request.form.get("role") or "").strip().lower()
     assigned_roles = user.role_names()
-    # controlla che esista e sia assegnato all'utente corrente
+
     if not target_role or target_role not in assigned_roles:
-        current_app.logger.info(
-            "Utente %s ha cambiato ruolo attivo in '%s' senza logout",
-            user.username,
+        current_app.logger.warning(
+            "Tentativo cambio ruolo non autorizzato verso '%s' per utente %s",
             target_role,
+            user.username,
         )
-        flash(f"Ruolo attivo impostato su: {target_role}.", "success")
-        
-        next_url = request.form.get("next") or request.args.get("next")
-        if _is_safe_next_url(next_url):
-            return redirect(next_url)
-        if target_role == "admin":
-            return redirect(url_for("admin.dashboard"))
-        return redirect(url_for("main.index"))
+        flash("Ruolo non disponibile per il tuo account.", "danger")
+        abort(403)
+
+    session["active_role"] = target_role
+    session["role"] = target_role
+
+    current_app.logger.info(
+        "Utente %s ha cambiato ruolo attivo in '%s' senza logout",
+        user.username,
+        target_role,
+    )
+    flash(f"Ruolo attivo impostato su: {target_role}.", "success")
+
+    next_url = request.form.get("next") or request.args.get("next")
+    if _is_safe_next_url(next_url):
+        return redirect(next_url)
+    if target_role == "admin":
+        return redirect(url_for("admin.dashboard"))
+    return redirect(url_for("main.index"))
