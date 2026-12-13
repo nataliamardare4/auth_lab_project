@@ -589,24 +589,34 @@ python run.py
 - **Conclusioni:**
   - L'endpoint completa la gestione sicura dei token firmati lato server e supera i test automatizzati `pytest` senza dipendenze esterne.
 
-## Cambiamo il ruolo senza logout: Modello User <-> Role 
- - Premisa: Un utente come mario (se ha sia `user` sia `admin`) può passare da un ruolo attivo all'altro nella sessione corrente senza fare `logout` e `login`.
+### Cambio ruolo attivo in sessione senza logout (`User <-> Role`)
 
-*Aggiornamento di app/models.py*
-- Introduciamo una tabella di associazione `user_roles` (`db.Table`) e la relazione `roles`: `Mapped[list["Role"]]` su `User` (`secondary=user_roles`).
-- Manteniamo anche il campo `role_id` esistente durante la transizione per non rompere codice o `seed` che già lo leggono, sincronizzandolo con `roles` e aggiungendo un helper `user.has_role(role_name)` e `user.role_names()`
+- **Alleniamento Ruoli, Permessi e Sessioni**
+  - Consentire a un account multi-ruolo (come `mario` con `user` e `admin`) di passare da un ruolo all'altro nella sessione corrente senza effettuare `logout` e nuovo `login` rende più fluida la verifica dei permessi in fase di test e utilizzo.
+  - Mantenere `active_role` in sessione ma validarlo sempre lato server contro i ruoli effettivamente assegnati all'utente nel database previene l'escalation di privilegi via manipolazione della richiesta o della sessione.
 
-*Aggiornamento di app/auth_utils.py*
-- Al `login`, impostiamo `session["active_role"]` scegliendo il ruolo attivo. 
-- In `get_acctive_role(user)` verifichiamo **lato server** che `session["active_role"]` sia ancora tra i ruoli reali dell'utente nel DB; se non lo è lo riallineiamo a un ruolo valido.
-- `role_required(*allowed_roles)` controlla il **ruolo attivo** dell'utente (e restituisce **403** se non rientra tra `allowed_roles`)
+- **Aggiornamenti e inserimenti:**
+  - `app/models.py`: introdotta la tabella associativa `user_roles` e la relazione multi `roles` su `User`, con i metodi `role_names()` e `has_role()`.
+  - `app/auth_utils.py`: aggiunto `get_active_role(user)` con validazione e fallback sicuro su ruolo assegnato, aggiornando `role_required` affinché controlli il ruolo attivo.
+  - `app/routes/auth.py`: inizializzato `active_role` al login e aggiunta la rotta `POST /auth/switch-role` con controllo autorizzazione, log di audit e redirect sicuro.
+  - `app/routes/bookings.py`: allineato `_is_admin()` al ruolo attivo e ai ruoli posseduti dall'utente.
+  - `tests/test_role_switch.py`: aggiunti test per il cambio ruolo senza logout (`user` -> `admin` -> `user`) e per il rifiuto (`403`) di ruoli non assegnati.
 
-*Aggiornamento di app/routes/auth.py*
-- Aggiungiamo **POST /auth/switch-role** con CSRF attivo: riceve `role` dal form, controlla che esista e sia assegnato all'utente corrente, aggiorna `session["active_role"]`
+- **Conclusioni:**
+  - Il cambio ruolo avviene istantaneamente nella stessa sessione senza perdere l'autenticazione, rispettando i vincoli di autorizzazione `403` e risultando coperto da test `pytest`.
 
-*Aggiornamento di app/routes/bookings.py e allineamento permessi*
-- Importiamo `get_active_role` da `app.auth_utils` e aggiorniamo`_is_admin()`solo quando `user.has_role("admin")`e il ruolo attivo in sessione `"admin"`; `"user"`vede la vista da utente standart senza fare logout.
+**Testiamo il cambio  attivo User-Roles in isolamento su SQLite temporaneo**
+- Creamo `test_role_switch.py` per verificare l'utente con entrambi ruoli (`user`e `admin`) che fa login, accede ad `/admin/dashboard` dopo aver switchato nella sessione corrente ad `admin`senza logout, e nuovo `login` rende più fluida la verifica dei permessi in fase di test e utilizzo
+- Mantenere `active_role` in sessione ma validarlo sempre lato server contro i ruoli effettivamente assegnati all'utente nel database. Tentativo di switch verso un ruolo non posseduto**, bloccato con `403`e `active_role` invariato.
 
+- **Verifica CSRF nei test del cambio ruolo:**
+  - Durante l'esecuzione di `tests/test_role_switch.py`, le richieste `POST` verso `/auth/login` e `/auth/switch-role` hanno restituito `400` (`CSRF token mancante`) perché la protezione CSRF applicativa (`security_utils.py`) valida il token indipendentemente da `WTF_CSRF_ENABLED`.
+  - Aggiornati gli helper del test per estrarre e inviare `csrf_token` nelle richieste `POST`, allineando i test al comportamento di sicurezza reale dell'applicazione.
 
+- **Errori riscontrati:**
+  - **Import circolare in raccolta test (`ImportError`):** `get_active_role` veniva importato in modo circolare in `app/routes/auth.py`; risolto importandolo direttamente da `app.auth_utils`.
+  - **Token CSRF mancante (`400 Bad Request`):** le `POST` nei test verso `/auth/login` e `/auth/switch-role` venivano rifiutate dal controllo CSRF applicativo; risolto estraendo e includendo `csrf_token` tramite helper `_extract_csrf_token`.
+  - **Risposta `None` nella view e refusi nei test (`TypeError` / `400`):** verificato che `auth.switch_role` restituisca sempre una risposta HTTP valida e corretti refusi nei test (`session_transaction`, `follow_redirects`, `assert` finale e invio del token CSRF anche sul test di ruolo non assegnato).
 
-
+- **Conclusioni:**
+  - L'iterazione di test ha evidenziato vincoli reali di importazione, protezione CSRF e gestione delle risposte HTTP, portando a una base più solida e verificabile.
