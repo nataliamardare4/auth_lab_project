@@ -620,3 +620,24 @@ python run.py
 
 - **Conclusioni:**
   - L'iterazione di test ha evidenziato vincoli reali di importazione, protezione CSRF e gestione delle risposte HTTP, portando a una base più solida e verificabile.
+
+- **Risultati ottenuti:**
+  - Tutti i test della suite (`test_password_reset.py` e `test_role_switch.py`) sono terminati con esito positivo (`PASSED` al 100%).
+
+![Risultato esecuzione pytest per il cambio ruolo senza logout](docs/images/pytest_role_switch_passed.png)
+
+- **Conclusioni:**
+  - Il flusso di cambio ruolo senza logout è validato sia sul piano funzionale sia su quello della sicurezza (controllo lato server dei ruoli assegnati e protezione CSRF).
+
+  ### Correzione e sostituzione di `switch_role` in `app/routes/auth.py`
+  - La rotta `POST /auth/switch-role` deve aggiornare `session["active_role"]` e `session["role"]` solo dopo aver verificato lato server che il ruolo richiesto esista ed appartenga davvero all'utente autenticato (`user.role_names()`), restituendo `403` in caso di ruolo non valido o non assegnato ed effettuando un redirect (`302`) verso la destinazione prevista in caso di esito positivo.
+  - **Sostituzione in `app/routes/auth.py`:**
+  - Sostituita la `switch_role()` con un controllo esplicito su `target_role in assigned_roles`:
+    - **Blocco non autorizzato (`403`):** in caso di `target_role` vuoto o assente da `assigned_roles`, registra un avviso nei log, mostra un messaggio `flash` di errore e chiama `abort(403)` senza modificare la sessione.
+    - **Cambio ruolo valido (`302`):** aggiorna `session["active_role"]` e `session["role"]` con `target_role`, registra l'evento informativo nel log, mostra conferma tramite `flash` e reindirizza in modo sicuro (`_is_safe_next_url(next_url)` oppure verso `admin.dashboard` se `target_role == "admin"` o `main.index` negli altri casi).
+
+- **Errore riscontrato:**
+  - Nella versione precedente di `switch_role()`, la condizione `if not target_role or target_role not in assigned_roles:` eseguiva il cambio ruolo proprio sui ruoli non assegnati e restituiva status `403` anche sui redirect di successo, causando fallimenti in `pytest` (`403` invece di `302` e assenza di blocco su ruolo non posseduto).
+
+- **Conclusioni:**
+  - La sostituzione ha allineato codici di stato HTTP, gestione della sessione e controllo autorizzativo lato server, permettendo ai test in `tests/test_role_switch.py` di superare tutte le verifiche.
