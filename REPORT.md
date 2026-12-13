@@ -604,5 +604,9 @@ python run.py
 *Aggiornamento di app/routes/auth.py*
 - Aggiungiamo **POST /auth/switch-role** con CSRF attivo: riceve `role` dal form, controlla che esista e sia assegnato all'utente corrente, aggiorna `session["active_role"]`
 
+*Aggiornamento di app/routes/bookings.py e allineamento permessi*
+- Importiamo `get_active_role` da `app.auth_utils` e aggiorniamo`_is_admin()`solo quando `user.has_role("admin")`e il ruolo attivo in sessione `"admin"`; `"user"`vede la vista da utente standart senza fare logout.
+
+
 
 
