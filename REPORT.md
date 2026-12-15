@@ -641,3 +641,4 @@ python run.py
 
 - **Conclusioni:**
   - La sostituzione ha allineato codici di stato HTTP, gestione della sessione e controllo autorizzativo lato server, permettendo ai test in `tests/test_role_switch.py` di superare tutte le verifiche.
+  
