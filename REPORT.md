@@ -700,3 +700,9 @@ python run.py
 
 - **Conclusioni:**
   - L'Area risulta coerente, verificata tramite test automatici e tracciata in modo incrementale su `dev`.
+
+### - Navigazione, template e usabilità UI
+- **Interventi e verifiche effettuati:**
+  - **Template (`base.html`, `partials/navbar.html`, `partials/flash_messages.html`, `admin/dashboard.html`):** verificata la coerenza della barra di navigazione, del cambio ruolo attivo (`active_role`) e dei messaggi `flash`, aggiungendo la colonna `Servizio` (`b.service_type`) nella tabella prenotazioni della dashboard admin.
+- **Esito verifiche:**
+  - Suite `pytest` verificata con successo.
