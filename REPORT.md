@@ -641,4 +641,14 @@ python run.py
 
 - **Conclusioni:**
   - La sostituzione ha allineato codici di stato HTTP, gestione della sessione e controllo autorizzativo lato server, permettendo ai test in `tests/test_role_switch.py` di superare tutte le verifiche.
+
+### Campo "tipo servizio" (`service_type`) nel modello e nelle viste di `Booking`
+  - Rendere esplicita la tipologia di prestazione associata a una prenotazione (`service_type`) tramite un insieme controllato di valori (`ALLOWED_SERVICE_TYPES`) evita stringhe libere incoerenti e impedisce l'inserimento di valori non previsti tramite validazione lato server.
   
+  - `app/models.py`: aggiunto il campo `service_type` su `Booking` con valore predefinito `"standard"`.
+  - `app/routes/bookings.py`: introdotta `ALLOWED_SERVICE_TYPES` e validato `service_type` in `_parse_and_validate_booking_form`, salvandolo e aggiornandolo nelle rotte `create` ed `edit`.
+  - `templates/bookings/form.html` e template di dettaglio: aggiunto il selettore `service_type` nel form e la visualizzazione del tipo servizio nel dettaglio prenotazione.
+  - `tests/test_booking_service_type.py`: aggiunti test per creazione, visualizzazione nel dettaglio, modifica del tipo servizio e rifiuto (`400`) di valori non ammessi.
+
+- **Conclusioni:**
+  - Il ciclo completo di creazione, lettura del dettaglio, modifica e validazione del tipo servizio è integrato nell'applicazione e verificato con `pytest`.
