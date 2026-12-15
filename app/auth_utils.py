@@ -25,7 +25,8 @@ def get_current_user() -> User | None:
     g.current_user = user
     return user
 
-def get_active_role(user: User | None) -> None:
+# corretto l'annotazione della funzione in str
+def get_active_role(user: User | None) -> str | None:
     """Restituisce il ruolo attivo in sessione se effettivamente assegnato all'utente"""
     # controllo utente
     if user is None:
