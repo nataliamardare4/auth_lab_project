@@ -18,9 +18,15 @@
   <form method="post" action="{{ url_for('bookings.edit', booking_id=booking.id) if is_edit else url_for('bookings.create') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
+    {# aggiunto service_type form #}
     <div class="mb-3">
-      <label for="title" class="form-label">Titolo / Servizio</label>
-      <input type="text" id="title" name="title" class="form-control" maxlength="100" value="{{ current_title }}" required>
+      <label for="service_type" class="form-label">Tipo servizio</label>
+      <select id="service_type" name="service_type" class="form-select">
+        <option value="standard" {% if current_service_type == 'standard' %}selected{% endif %}>standard</option>
+        <option value="consulenza" {% if current_service_type == 'consulenza' %}selected{% endif %}>consulenza</option>
+        <option value="assistenza" {% if current_service_type == 'assistenza' %}selected{% endif %}>assistenza</option>
+        <option value="vip" {% if current_service_type == 'vip' %}selected{% endif %}>vip</option>
+      </select>
     </div>
 
     <div class="mb-3">
