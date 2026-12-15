@@ -72,7 +72,10 @@ def _parse_and_validate_booking_form(form_data):
                 normalized_date = parsed_date.isoformat()
         except ValueError:
             errors.append("Formato data non valido (atteso YYYY-MM-DD).")
-
+    # aggiunto un errore  se no valido service_type
+    if service_type not in ALLOWED_SERVICE_TYPES:
+        errors.append("Tipo di servizio non valido.")
+        
     if status not in ALLOWED_STATUSES:
         errors.append("Stato prenotazione non valido.")
         
