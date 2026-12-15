@@ -24,6 +24,8 @@ bookings_bp = Blueprint("bookings", __name__, url_prefix="/bookings")
 
 # status: controllato con fallback o errore di validazione se non ammesso
 ALLOWED_STATUSES = {"pending", "confirmed", "cancelled"}
+# aggiunto service_type
+ALLOWED_SERVICE_TYPES = {"standard", "consulenza", "assistenza", "vip"}
 
 def _is_admin() -> bool:
     user = getattr(g, "current_user", None)
