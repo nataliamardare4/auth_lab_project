@@ -75,7 +75,9 @@ def build_login_rate_key(identifier: str) -> str:
     digest = hashlib.sha256(norm_id.encode("utf-8")).hexdigest()[:12] if norm_id else "empty"
     return f"{ip}:{digest}"
 
-# Protezione CSRF sui form POST
+# =====================================================================
+# 2. Protezione CSRF
+# =====================================================================
 # generazione di un token
 def generate_csrf_token() -> str:
     token = session.get("_csrf_token")
