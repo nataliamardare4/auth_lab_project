@@ -657,6 +657,15 @@ python run.py
   
   - **Verifica `403` su `/admin/dashboard`:** l'accesso a `/admin/dashboard` con ruolo attivo `user` (sia per `luigi` sia per `mario` prima dello switch) restituisce `403 — Accesso negato` tramite `@role_required("admin")` e l'handler `403`, confermando la protezione delle rotte amministrative.
   - **Visibilità del controllo di switch:** in `app/templates/base.html` è stato inserito il form `POST /auth/switch-role` con `csrf_token` condizionato a `g.current_user and g.current_user.role_names()|length > 1`; verificato a DB che `mario` possiede `['user', 'admin']` (pulsante visibile) e `luigi` possiede `['user']` (pulsante assente).
-
 - **Conclusioni:**
   - Il comportamento lato web rispecchia i vincoli di autorizzazione.
+
+  ### Rifinitura UI: barra di navigazione (`navbar.html`), layout base (`base.html`) e cambio ruolo attivo
+  - **`app/templates/base.html`:** rimosso il form isolato del cambio ruolo dal corpo principale e introdotto un foglio di stile interno (`<style>`) per spaziature, allineamento flexbox della navbar, pulsanti uniformi (`.btn-switch`), pannelli richiudibili (`.sys-details`) e tabelle (`.data-table`).
+  - **`app/templates/partials/navbar.html`:**
+    - Calcolato il ruolo attivo corrente (`current_r = session.get('active_role') or session.get('role') or 'user'`) e il ruolo alternativo (`next_r`).
+    - Mostrato il link `Admin` solo quando `current_r == 'admin'` (principio del minimo privilegio sincronizzato con la sessione attiva).
+    - Integrato il badge `Utente: <username> (<current_r>)` e, solo per utenti multi-ruolo (`g.current_user.role_names()|length > 1`), il form `POST /auth/switch-role` con `csrf_token` e pulsante dinamico (`Passa a admin` / `Passa a user`).
+    - Allineati nella stessa barra il pulsante `Logout` (per utenti autenticati) o i link `Login` / `Registrati` (per utenti anonimi).
+- **Conclusioni:**
+  - L'interfaccia web riflette in tempo reale il ruolo attivo della sessione (`user` o `admin`), espone il pulsante di switch solo agli account abilitati (`mario -> ['user', 'admin']`) e mantiene tutti gli 8 test `pytest` verdi.
