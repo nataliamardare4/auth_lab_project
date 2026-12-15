@@ -97,12 +97,18 @@ def validate_csrf_token() -> None:
         or request.headers.get("X-CSRF-Token")
         or ""
     )
+    
+    # aggiunto mask_ip
+    masked_ip = mask_ip(get_client_ip())
     #Logging / monitoraggio dei tentativi falliti: registrazione
     if not session_token or not submitted_token:
-        # da finire con IP mascherato per privacy direttamente in get_client_ip() o nel messaggio di log
-        current_app.logger.warning("CSRF token mancante su %s da IP %s", request.path, get_client_ip())
+        # finito con IP mascherato per privacy 
+        current_app.logger.warning("CSRF token mancante su %s da IP %s", request.path, masked_ip
+        )
         abort(400, description="Token CSRF mancante o non valido.")
     # verifica token sulle richeste POST (login, registrazione, logout)
     if not hmac.compare_digest(session_token, submitted_token):
-        current_app.logger.warning("CSRF token non valido su %s da IP %s", request.path, get_client_ip())
+        # finito con ip mascherato
+        current_app.logger.warning("CSRF token non valido su %s da IP %s", request.path, masked_ip
+        )
         abort(400, description="Token CSRF mancante o non valido.")
