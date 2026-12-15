@@ -117,7 +117,12 @@ def index():
             .order_by(Booking.id.desc())
         )
     bookings = db.session.scalars(stmt).all()
-    return render_template("bookings/index.html", bookings=bookings)
+    # aggiunto active_role nel return
+    return render_template(
+        "bookings/index.html",
+        bookings=bookings,
+        active_role=get_active_role(g.current_user),
+    )
 
 
 @bookings_bp.route("/new", methods=["GET", "POST"])
