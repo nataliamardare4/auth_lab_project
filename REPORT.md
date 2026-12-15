@@ -687,10 +687,3 @@ python run.py
 
 
 
-
-aggiunto
-1. effettuato test sul web e da powersher (mostrare come codici, etc) per verificare se funziona mask_ip e rate_limiter
-2. allineare mask_ip()
-in app/security_utils.py: controlla che dentro validate_csrf_token() venga passata mask_ip(get_client_ip()) al messaggio di WARNING (e non get_client_ip() nudo).
-
-In app/routes/auth.py (se vuoi coerenza anche lì): puoi importare mask_ip da app.security_utils e usarlo nel current_app.logger.warning(...) del login fallito, così anche i log di autenticazione mascherano l'ultimo ottetto IPv4.
