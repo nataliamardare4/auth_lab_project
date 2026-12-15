@@ -656,7 +656,7 @@ python run.py
   ### Verifica interfaccia web, cambio ruolo (`mario` vs `luigi`) e ottimizzazione UI
   
   - **Verifica `403` su `/admin/dashboard`:** l'accesso a `/admin/dashboard` con ruolo attivo `user` (sia per `luigi` sia per `mario` prima dello switch) restituisce `403 — Accesso negato` tramite `@role_required("admin")` e l'handler `403`, confermando la protezione delle rotte amministrative.
-  - **Visibilità del controllo di switch:** in `app/templates/base.html` è stato inserito il form `POST /auth/switch-role` con `csrf_token` condizionato a `g.current_user and g.current_user.role_names()|length > 1`; verificato a DB che `mario` possiede `['user', 'admin']` (pulsante visibile) e `luigi` possiede `['user']` (pulsante assente).
+  - **Visibilità del controllo di switch:**  in `app/templates/base.html` è stato inserito il form `POST /auth/switch-role` con `csrf_token` condizionato a `g.current_user and g.current_user.role_names()|length > 1`; verificato a DB che `mario` possiede `['user', 'admin']` (pulsante visibile) e `luigi` possiede `['user']` (pulsante assente).
 - **Conclusioni:**
   - Il comportamento lato web rispecchia i vincoli di autorizzazione.
 
@@ -685,7 +685,7 @@ python run.py
 - **Conclusioni:**
   - L'Area risulta solida, verificata automaticamente e documentata in modo coerente con la cronologia dei commit su `dev`.
 
-### Area 2 — Prenotazioni (`Booking`), `service_type` e usabilità
+### — Prenotazioni (`Booking`), `service_type` e usabilità
 
 - **Logica della scelta (perché):**
   - Mantenere coerenza tra modello dati, validazione lato server, permessi basati sul ruolo attivo in sessione e template HTML, migliorando la visibilità del tipo di servizio (`service_type`) e l'affidabilità del flusso di prenotazione.
@@ -706,3 +706,14 @@ python run.py
   - **Template (`base.html`, `partials/navbar.html`, `partials/flash_messages.html`, `admin/dashboard.html`):** verificata la coerenza della barra di navigazione, del cambio ruolo attivo (`active_role`) e dei messaggi `flash`, aggiungendo la colonna `Servizio` (`b.service_type`) nella tabella prenotazioni della dashboard admin.
 - **Esito verifiche:**
   - Suite `pytest` verificata con successo.
+
+  ### Campo `title`, tipo servizio (`service_type`) e coerenza dei template
+
+- **Campo `title`:** aggiunto l'input `title` in `app/templates/bookings/form.html` (massimo 100 caratteri) con mantenimento dei valori inseriti in caso di errore (`400`), allineato alla validazione lato server e alla visualizzazione in lista e dettaglio.
+- **Tipo servizio (`service_type`):** validato lato server tramite `ALLOWED_SERVICE_TYPES` (`standard`, `consulenza`, `assistenza`, `vip`) e mostrato nella lista prenotazioni, nel form e nella tabella prenotazioni della dashboard admin (`app/templates/admin/dashboard.html`).
+- **Ruolo attivo (`active_role`):** il cambio ruolo (`POST /auth/switch-role`) aggiorna il ruolo attivo in sessione senza logout e guida i permessi (`role_required`, `403` sull'altrui prenotazione) e ciò che compare nell'interfaccia.
+
+## Verifica automatica con `pytest` e chiusura Area 3 su `dev`
+
+- **Test automatici (`pytest`):** `python -m pytest -v` completato con **13 passed (100%)**, coprendo sicurezza sessione, rate limit, CSRF, recupero password, cambio ruolo, `service_type` e accesso `403` alle prenotazioni di altri utenti.
+- **Controllo finale su `dev`:** verificati avvio app, ruoli, navigazione, messaggi `flash`, dashboard admin e struttura cartelle, con commit separati su `dev`.
