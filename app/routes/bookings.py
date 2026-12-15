@@ -27,9 +27,18 @@ ALLOWED_STATUSES = {"pending", "confirmed", "cancelled"}
 # aggiunto service_type
 ALLOWED_SERVICE_TYPES = {"standard", "consulenza", "assistenza", "vip"}
 
+# updated _is_admnin() per allineamento permessi Role-User
 def _is_admin() -> bool:
     user = getattr(g, "current_user", None)
-    return getattr(getattr(user, "role", None), "name", "") == "admin"
+    if user is None:
+        return False
+    active = get_active_role(user)
+    if active != "admin":
+        return False
+    has_role_fn = getattr(user, "has_role", None)
+    if callable(has_role_fn):
+        return bool(has_role_fn("admin"))
+    return True
 
 # Lista / lettura (GET /bookings/)
 def _can_manage_booking(booking: Booking) -> bool:
@@ -195,9 +204,3 @@ def delete(booking_id: int):
     flash("Prenotazione eliminata.", "success")
     return redirect(url_for("bookings.index"))
 
-# updated _is_admnin() per allineamento permessi Role-User
-def _is_admin() -> bool:
-    user = getattr(g, "current_user", None)
-    if user is None:
-        return False
-    return get_active_role(user) == "admin" and user.has_role("admin")
