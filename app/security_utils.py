@@ -20,11 +20,13 @@ class LoginRateLimiter:
         self._lock = threading.Lock() # contatore
         self._attempts: dict[str, deque[float]] = {}
 
+    # i tentativi di lorg più vecchi di 60 secondi vengono eliminati da prune_old
     def _prune_old(self, timestamps: deque[float], now: float) -> None:
         cutoff = now - self.window_seconds
         while timestamps and timestamps[0] <= cutoff:
             timestamps.popleft()
 
+    # registra il timestamp di ogni fallimento e restituisce il conteggio
     def is_limited(self, key: str) -> bool:
         now = time.monotonic()
         with self._lock:
@@ -34,9 +36,11 @@ class LoginRateLimiter:
             self._prune_old(timestamps, now)
             if not timestamps:
                 self._attempts.pop(key, None)
+                # sempre che i tentativi siano avvenuti negli ultimi 60 secondi
                 return False
             return len(timestamps) >= self.max_attempts
-
+        
+    # Al 5° tentativo fallito: record_failure(key) porta il conteggio a 5
     def record_failure(self, key: str) -> int:
         now = time.monotonic()
         with self._lock:
@@ -49,7 +53,7 @@ class LoginRateLimiter:
         with self._lock:
             self._attempts.pop(key, None)
 
-
+# crea l'istanza condivisa
 login_rate_limiter = LoginRateLimiter(max_attempts=5, window_seconds=60)
 
 
