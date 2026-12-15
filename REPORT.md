@@ -685,5 +685,18 @@ python run.py
 - **Conclusioni:**
   - L'Area risulta solida, verificata automaticamente e documentata in modo coerente con la cronologia dei commit su `dev`.
 
+### Area 2 — Prenotazioni (`Booking`), `service_type` e usabilità
 
+- **Logica della scelta (perché):**
+  - Mantenere coerenza tra modello dati, validazione lato server, permessi basati sul ruolo attivo in sessione e template HTML, migliorando la visibilità del tipo di servizio (`service_type`) e l'affidabilità del flusso di prenotazione.
 
+- **Interventi effettuati:**
+  - **`app/routes/bookings.py`:** allineata la verifica amministrativa `_is_admin()` al ruolo attivo (`get_active_role(user) == "admin"`) con controllo sicuro su `has_role("admin")`, preservando la validazione lato server (`ALLOWED_SERVICE_TYPES`, `ALLOWED_STATUSES`, data, titolo, note), i controlli di ownership (`403`) e il passaggio di `active_role` alla vista indice.
+  - **`app/templates/bookings/form.html` e `app/templates/index.html`:** completato il form con il campo `title` e il selettore `service_type`, esposto `service_type` nella vista indice e allineata la visibilità della colonna utente al ruolo attivo.
+  - **`tests/test_bookings_sector.py`:** aggiunti test sulla validazione/visualizzazione di `service_type` e sul rifiuto `403` per accesso a prenotazione di altro utente, riutilizzando l'eventuale ruolo `user` già presente a DB per evitare conflitti di unicità.
+
+- **Esito verifiche:**
+  - Suite `pytest` completata con **13 passed (100%)**.
+
+- **Conclusioni:**
+  - L'Area risulta coerente, verificata tramite test automatici e tracciata in modo incrementale su `dev`.
