@@ -669,3 +669,18 @@ python run.py
     - Allineati nella stessa barra il pulsante `Logout` (per utenti autenticati) o i link `Login` / `Registrati` (per utenti anonimi).
 - **Conclusioni:**
   - L'interfaccia web riflette in tempo reale il ruolo attivo della sessione (`user` o `admin`), espone il pulsante di switch solo agli account abilitati (`mario -> ['user', 'admin']`) e mantiene tutti gli 8 test `pytest` verdi.
+
+### — Sicurezza di autenticazione, sessione, rate limiting e CSRF
+  - Consolidare le difese applicative (controllo ruoli attivi, limitazione dei tentativi di accesso, protezione CSRF e flag dei cookie di sessione) e verificare che l'entrypoint dell'applicazione esponga correttamente l'istanza `Flask` prima di procedere alle aree successive.
+
+- **Aggiornamenti effettuati:**
+  - **Annotazione di ritorno su `get_active_role`:** aggiornata la firma in `str | None` per allineare il tipo dichiarato al valore effettivamente restituito (già committato e pushato in precedenza).
+  - **Riorganizzazione e mascheramento IP in `app/security_utils.py`:** strutturato il modulo in sezioni logiche distinte (*Rate Limiting login* e *Protezione CSRF*) e introdotta `mask_ip()` per mascherare l'ultimo ottetto IPv4 nei log di avviso CSRF (già committato e pushato in precedenza; ora allineata la formattazione del modulo).
+  - **Verifica `run.py` e tipo di `run.app`:** controllato l'entrypoint `run.py` e verificato tramite `python -c "import run; print(type(run.app))"` che `run.app` restituisce `<class 'flask.app.Flask'>`.
+  - **Suite di test dedicata (`tests/test_auth_and_session_security.py`):** aggiunti test sui flag dei cookie di sessione (`SESSION_COOKIE_HTTPONLY`, `SESSION_COOKIE_SAMESITE`, `SESSION_COOKIE_SECURE`), sul comportamento di `LoginRateLimiter` e `mask_ip()`, e sul rifiuto (`400`) delle richieste `POST` prive di token CSRF valido.
+
+- **Esito verifiche:**
+  - Suite `pytest` completata con **11 passed (100%)** e `run.app` verificato come `<class 'flask.app.Flask'>`.
+
+- **Conclusioni:**
+  - L'Area risulta solida, verificata automaticamente e documentata in modo coerente con la cronologia dei commit su `dev`.
