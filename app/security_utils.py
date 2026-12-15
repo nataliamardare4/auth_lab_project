@@ -6,11 +6,13 @@ import time
 from collections import deque
 from flask import abort, current_app, request, session
 
+# =====================================================================
+# 1. Rate Limiting login
+# =====================================================================
 
 class LoginRateLimiter:
     """Rate limiter a finestra scorrevole in memoria per /auth/login."""
 
-    
     # un contatore in memoria finestra temporale,max 5 tentativi falliti ogni 60 secondi per chiave
     def __init__(self, max_attempts: int = 5, window_seconds: int = 60):
         self.max_attempts = max_attempts
@@ -55,6 +57,17 @@ def get_client_ip() -> str:
     forwarded = (request.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
     return forwarded or (request.remote_addr or "unknown")
 
+# aggiunto helper per mascherare l'IP
+def mask_ip(ip: str) -> str:
+    """Maschera l'ultimo ottetto IPv4 per i log (ex.127.0.0.1 -> 127.0.0.x)."""
+    if not ip or ip == "unknown":
+        return "unknown"
+    if "." in ip and ":" not in ip:
+        parts = ip.split(".")
+        if len(parts) == 4:
+            parts[-1] = "x"
+            return ".".join(parts)
+    return ip
 
 def build_login_rate_key(identifier: str) -> str:
     ip = get_client_ip()
