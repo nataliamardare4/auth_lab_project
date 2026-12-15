@@ -678,9 +678,19 @@ python run.py
   - **Riorganizzazione e mascheramento IP in `app/security_utils.py`:** strutturato il modulo in sezioni logiche distinte (*Rate Limiting login* e *Protezione CSRF*) e introdotta `mask_ip()` per mascherare l'ultimo ottetto IPv4 nei log di avviso CSRF (già committato e pushato in precedenza; ora allineata la formattazione del modulo).
   - **Verifica `run.py` e tipo di `run.app`:** controllato l'entrypoint `run.py` e verificato tramite `python -c "import run; print(type(run.app))"` che `run.app` restituisce `<class 'flask.app.Flask'>`.
   - **Suite di test dedicata (`tests/test_auth_and_session_security.py`):** aggiunti test sui flag dei cookie di sessione (`SESSION_COOKIE_HTTPONLY`, `SESSION_COOKIE_SAMESITE`, `SESSION_COOKIE_SECURE`), sul comportamento di `LoginRateLimiter` e `mask_ip()`, e sul rifiuto (`400`) delle richieste `POST` prive di token CSRF valido.
-
+  - **Riorganizzazione e `mask_ip()` in `app/security_utils.py`:** suddiviso il modulo in sezioni logiche (*Rate Limiting login* e *Protezione CSRF*) e collegato `mask_ip()` nei log di avviso CSRF per mascherare l'ultimo ottetto IPv4.
+  - **Test e verifica live (`tests/test_auth_and_session_security.py`):** aggiunti test sui flag dei cookie di sessione, sul rate limiter/mascheramento IP e sul rifiuto (`400`) delle `POST` senza token CSRF; verificate dal vivo sia la risposta `400` su `POST /auth/logout` senza token sia il conteggio dei tentativi falliti su `/auth/login`.
 - **Esito verifiche:**
   - Suite `pytest` completata con **11 passed (100%)** e `run.app` verificato come `<class 'flask.app.Flask'>`.
-
 - **Conclusioni:**
   - L'Area risulta solida, verificata automaticamente e documentata in modo coerente con la cronologia dei commit su `dev`.
+
+
+
+
+aggiunto
+1. effettuato test sul web e da powersher (mostrare come codici, etc) per verificare se funziona mask_ip e rate_limiter
+2. allineare mask_ip()
+in app/security_utils.py: controlla che dentro validate_csrf_token() venga passata mask_ip(get_client_ip()) al messaggio di WARNING (e non get_client_ip() nudo).
+
+In app/routes/auth.py (se vuoi coerenza anche lì): puoi importare mask_ip da app.security_utils e usarlo nel current_app.logger.warning(...) del login fallito, così anche i log di autenticazione mascherano l'ultimo ottetto IPv4.
