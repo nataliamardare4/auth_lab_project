@@ -54,6 +54,7 @@
           <tr>
             <td>{{ b.id }}</td>
             <td><a href="{{ url_for('bookings.detail', booking_id=b.id) }}">{{ b.title }}</a></td>
+            <td>{{ b.service_type }}</td>
             <td>{{ b.booking_date }}</td>
             <td>{{ b.status }}</td>
             <td>{{ b.user.username if b.user else b.user_id }}</td>
