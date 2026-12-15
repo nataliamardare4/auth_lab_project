@@ -49,8 +49,8 @@ def _parse_and_validate_booking_form(form_data):
     title = (form_data.get("title") or "").strip()
     # data valida
     booking_date_str = (form_data.get("booking_date") or "").strip()
-    # ??? quantità/ospiti positivi
-    # guests_raw = (form_data.get("guests") or "1").strip()
+    # aggiunta la validazione lato server e normalizzazione del service_type
+    service_type = (form_data.get("service_type") or "standard").strip().lower()
     status = (form_data.get("status") or "pending").strip().lower()
     # note entro lunghezza massima
     notes = (form_data.get("notes") or "").strip()
