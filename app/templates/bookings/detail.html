@@ -11,6 +11,8 @@
     <div class="card-body">
       <p><strong>Titolo:</strong> {{ booking.title }}</p>
       <p><strong>Data:</strong> {{ booking.booking_date }}</p>
+      {# aggiunto service_type #}
+      <p><strong>Tipo servizio:</strong> {{ booking.service_type }}</p>
       <p><strong>Stato:</strong> {{ booking.status }}</p>
       <p><strong>Proprietario:</strong> {{ booking.user.username if booking.user else booking.user_id }}</p>
       <p class="mb-0"><strong>Note:</strong> {{ booking.notes or "-" }}</p>
