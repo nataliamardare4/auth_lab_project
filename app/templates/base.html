@@ -9,6 +9,19 @@
     {% include "partials/navbar.html" %}
     {% include "partials/flash_messages.html" %}
 
+    {# aggiunto post per cambiare role-user#}
+    {% if g.current_user and g.current_user.role_names()|length > 1 %}
+      <form action="{{ url_for('auth.switch_role') }}" method="post" class="d-inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% set current_r = session.get('active_role') or session.get('role') %}
+        {% set next_r = 'admin' if current_r == 'user' else 'user' %}
+        <input type="hidden" name="role" value="{{ next_r }}">
+        <button type="submit" class="btn btn-sm btn-outline-secondary">
+          Passa a {{ next_r }}
+        </button>
+      </form>
+    {% endif %}
+
     <main>
       {% block content %}{% endblock %}
     </main>
