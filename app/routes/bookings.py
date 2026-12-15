@@ -87,6 +87,9 @@ def _parse_and_validate_booking_form(form_data):
         "booking_date": normalized_date,
         "status": status,
         "notes": notes or None,
+        # aggiunto service_type
+        "service_type": service_type
+        
     }
     return payload, errors
 
