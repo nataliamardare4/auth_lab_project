@@ -168,6 +168,8 @@ def edit(booking_id: int):
             return render_template("bookings/form.html", booking=booking, form_data=request.form), 400
 
         booking.title = payload["title"]
+        # aggiornato service_type
+        booking.service_type = payload["service_type"]
         booking.booking_date = payload["booking_date"]
         booking.status = payload["status"]
         booking.notes = payload["notes"]
