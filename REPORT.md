@@ -644,7 +644,7 @@ python run.py
 
 ### Campo "tipo servizio" (`service_type`) nel modello e nelle viste di `Booking`
   - Rendere esplicita la tipologia di prestazione associata a una prenotazione (`service_type`) tramite un insieme controllato di valori (`ALLOWED_SERVICE_TYPES`) evita stringhe libere incoerenti e impedisce l'inserimento di valori non previsti tramite validazione lato server.
-  
+
   - `app/models.py`: aggiunto il campo `service_type` su `Booking` con valore predefinito `"standard"`.
   - `app/routes/bookings.py`: introdotta `ALLOWED_SERVICE_TYPES` e validato `service_type` in `_parse_and_validate_booking_form`, salvandolo e aggiornandolo nelle rotte `create` ed `edit`.
   - `templates/bookings/form.html` e template di dettaglio: aggiunto il selettore `service_type` nel form e la visualizzazione del tipo servizio nel dettaglio prenotazione.
@@ -652,3 +652,11 @@ python run.py
 
 - **Conclusioni:**
   - Il ciclo completo di creazione, lettura del dettaglio, modifica e validazione del tipo servizio è integrato nell'applicazione e verificato con `pytest`.
+
+  ### Verifica interfaccia web, cambio ruolo (`mario` vs `luigi`) e ottimizzazione UI
+  
+  - **Verifica `403` su `/admin/dashboard`:** l'accesso a `/admin/dashboard` con ruolo attivo `user` (sia per `luigi` sia per `mario` prima dello switch) restituisce `403 — Accesso negato` tramite `@role_required("admin")` e l'handler `403`, confermando la protezione delle rotte amministrative.
+  - **Visibilità del controllo di switch:** in `app/templates/base.html` è stato inserito il form `POST /auth/switch-role` con `csrf_token` condizionato a `g.current_user and g.current_user.role_names()|length > 1`; verificato a DB che `mario` possiede `['user', 'admin']` (pulsante visibile) e `luigi` possiede `['user']` (pulsante assente).
+
+- **Conclusioni:**
+  - Il comportamento lato web rispecchia i vincoli di autorizzazione.
