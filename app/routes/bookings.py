@@ -124,6 +124,8 @@ def create():
         booking = Booking(
             user_id=g.current_user.id, # imposta user dal lato server
             title=payload["title"],
+            # aggiunto service_type
+            service_type=payload["service_type"],
             booking_date=payload["booking_date"],
             status=payload["status"],
             notes=payload["notes"],
