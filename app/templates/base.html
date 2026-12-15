@@ -4,24 +4,66 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}Auth Lab Project{% endblock %}</title>
+    <style>
+      body {
+        font-family: system-ui, -apple-system, sans-serif;
+        max-width: 920px;
+        margin: 0 auto;
+        padding: 1.25rem;
+        line-height: 1.5;
+        color: #1f2937;
+      }
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.75rem 1rem;
+        padding-bottom: 0.75rem;
+        margin-bottom: 1rem;
+        border-bottom: 1px solid #d1d5db;
+      }
+      .inline-form {
+        display: inline-flex;
+        align-items: center;
+        margin: 0;
+      }
+      button, .btn-switch {
+        padding: 0.35rem 0.7rem;
+        border: 1px solid #9ca3af;
+        border-radius: 6px;
+        background: #f9fafb;
+        cursor: pointer;
+        font-size: 0.9rem;
+      }
+      button:hover, .btn-switch:hover {
+        background: #f3f4f6;
+      }
+      .sys-details {
+        margin-top: 1.75rem;
+        padding: 0.75rem 1rem;
+        border: 1px solid #e5e7eb;
+        border-radius: 8px;
+        background: #fafafa;
+      }
+      .sys-details summary {
+        cursor: pointer;
+        font-weight: 600;
+      }
+      .data-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 0.75rem;
+      }
+      .data-table th, .data-table td {
+        text-align: left;
+        padding: 0.5rem 0.6rem;
+        border-bottom: 1px solid #e5e7eb;
+      }
+    </style>
   </head>
   <body style="font-family: system-ui, sans-serif; max-width: 900px; margin: 0 auto; padding: 1rem;">
     {% include "partials/navbar.html" %}
     {% include "partials/flash_messages.html" %}
-
-    {# aggiunto post per cambiare role-user#}
-    {% if g.current_user and g.current_user.role_names()|length > 1 %}
-      <form action="{{ url_for('auth.switch_role') }}" method="post" class="d-inline">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        {% set current_r = session.get('active_role') or session.get('role') %}
-        {% set next_r = 'admin' if current_r == 'user' else 'user' %}
-        <input type="hidden" name="role" value="{{ next_r }}">
-        <button type="submit" class="btn btn-sm btn-outline-secondary">
-          Passa a {{ next_r }}
-        </button>
-      </form>
-    {% endif %}
-
     <main>
       {% block content %}{% endblock %}
     </main>
