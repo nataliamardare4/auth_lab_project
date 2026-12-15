@@ -80,6 +80,8 @@ class Booking(db.Model):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     title: Mapped[str] = mapped_column(String(100), nullable=False)
+    # aggiunta la collonna service_type
+    service_type: Mapped[str] = mapped_column(String(40), default="standard", nullable=False)
     booking_date: Mapped[str] = mapped_column(String(20), nullable=False)
     status: Mapped[str] = mapped_column(String(20), default="pending", nullable=False)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
